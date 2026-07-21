@@ -7,7 +7,10 @@ import { AppButton } from '@/components/ui/app-button';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
-import { selectProgramSummaries } from '@/features/workouts/workout-selectors';
+import {
+  selectActiveWorkoutSession,
+  selectProgramSummaries,
+} from '@/features/workouts/workout-selectors';
 import { startFreestyleWorkoutSession } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
@@ -17,11 +20,23 @@ export default function HomeScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const programs = useAppSelector(selectProgramSummaries);
+  const activeSession = useAppSelector(selectActiveWorkoutSession);
 
   const handleStartFreestyle = () => {
+    if (activeSession) {
+      router.push('/start-workout' as Href);
+      return;
+    }
+
     dispatch(startFreestyleWorkoutSession());
     router.push('/start-workout' as Href);
   };
+
+  const workoutButtonTitle = activeSession
+    ? activeSession.workoutDayTemplateId
+      ? `${activeSession.name} · In Progress`
+      : 'Quick Workout · In Progress'
+    : 'Quick Workout';
 
   return (
     <ThemedView className="flex-1">
@@ -30,7 +45,15 @@ export default function HomeScreen() {
         contentContainerClassName="gap-7 px-5 py-8"
         keyboardShouldPersistTaps="handled">
 
-        <AppButton title="Quick Workout" icon="zap" iconPosition="left" onPress={handleStartFreestyle} />
+        <AppButton
+          title={workoutButtonTitle}
+          accessibilityLabel={
+            activeSession ? `Resume ${activeSession.name}, in progress` : 'Start Quick Workout'
+          }
+          icon={activeSession ? 'play' : 'zap'}
+          iconPosition="left"
+          onPress={handleStartFreestyle}
+        />
 
         <View className="gap-3">
           <ThemedText type="label">Programs</ThemedText>
