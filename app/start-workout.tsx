@@ -162,6 +162,12 @@ type CompletedWorkoutSummary = {
   focus: TrainingFocusBreakdown;
 };
 
+type LoggedSetGroup = {
+  exerciseId: string;
+  exerciseName: string;
+  sets: WorkoutSet[];
+};
+
 const personalRecordLabels: Record<SessionPersonalRecord['type'], string> = {
   weight: 'Heaviest weight',
   e1RM: 'Best e1RM',
@@ -362,6 +368,29 @@ export default function StartWorkoutScreen() {
     ? activeSets.find((set) => set.id === editingSetId) ?? null
     : null;
   const isEditingSet = editingSet !== null;
+  const loggedSetGroups: LoggedSetGroup[] = [];
+  const loggedSetGroupsByExerciseId = new Map<string, LoggedSetGroup>();
+
+  activeSets.forEach((set) => {
+    let group = loggedSetGroupsByExerciseId.get(set.exerciseId);
+
+    if (!group) {
+      group = {
+        exerciseId: set.exerciseId,
+        exerciseName: exercisesById[set.exerciseId]?.name ?? 'Exercise',
+        sets: [],
+      };
+      loggedSetGroupsByExerciseId.set(set.exerciseId, group);
+      loggedSetGroups.push(group);
+    }
+
+    group.sets.push(set);
+  });
+
+  const displayedSetNumberById = new Map<string, number>();
+  loggedSetGroups.forEach((group) => {
+    group.sets.forEach((set, index) => displayedSetNumberById.set(set.id, index + 1));
+  });
   const explicitlySelectedPlannedExercise = selectedProgramExerciseId
     ? plannedExercises.find(
         (plannedExercise) => plannedExercise.programExercise.id === selectedProgramExerciseId
@@ -406,7 +435,7 @@ export default function StartWorkoutScreen() {
     (!shouldShowPowerQualityPicker || powerQuality !== null);
 
   const logCardLabel = isEditingSet
-    ? `Edit set ${editingSet.setNumber}`
+    ? `Edit set ${displayedSetNumberById.get(editingSet.id) ?? editingSet.setNumber}`
     : selectedPlannedExercise
       ? selectedLoggedSetCount < selectedPlannedExercise.programExercise.targetSets
         ? `Set ${selectedLoggedSetCount + 1} of ${selectedPlannedExercise.programExercise.targetSets}`
@@ -1093,60 +1122,81 @@ export default function StartWorkoutScreen() {
 
           <View className="gap-3">
             <ThemedText type="label">Logged Sets</ThemedText>
-            {activeSets.length === 0 ? (
+            {loggedSetGroups.length === 0 ? (
               <View style={cardStyle} className="rounded-10 bg-surface p-4">
                 <ThemedText className="opacity-60">No sets yet.</ThemedText>
               </View>
             ) : (
-              activeSets.map((set) => {
-                const plannedExercise = plannedExercises.find(
-                  (exercise) => exercise.programExercise.id === set.programExerciseId
-                );
-                const exerciseName =
-                  plannedExercise?.exerciseName ?? exercisesById[set.exerciseId]?.name ?? 'Exercise';
-                const qualitySuffix = set.powerQuality
-                  ? ` · ${powerQualityLabels[set.powerQuality]}`
-                  : '';
-
-                return (
-                  <Animated.View
-                    key={set.id}
-                    entering={FadeInDown.duration(240)}
-                    exiting={FadeOut.duration(150)}
-                    layout={LinearTransition.duration(200)}>
-                    <View
-                      style={cardStyle}
-                      className="flex-row items-center gap-1 rounded-10 bg-surface p-4">
-                      <View className="flex-1 gap-0.5">
-                        <ThemedText type="defaultSemiBold">
-                          Set {set.setNumber} · {exerciseName}
-                        </ThemedText>
-                        <ThemedText className="text-[13px] leading-5 opacity-60">
-                          {getSetWorkLabel(set)} × {formatSetWeight(set.weight, set.unit)}
-                          {qualitySuffix}
-                        </ThemedText>
-                      </View>
-                      <ThemedText
-                        type="defaultSemiBold"
-                        style={{ fontVariant: ['tabular-nums'], color: Palette.muted }}>
-                        {getSetTotalLabel(set)}
+              loggedSetGroups.map((group) => (
+                <Animated.View
+                  key={group.exerciseId}
+                  entering={FadeInDown.duration(240)}
+                  exiting={FadeOut.duration(150)}
+                  layout={LinearTransition.duration(200)}>
+                  <View style={cardStyle} className="overflow-hidden rounded-10 bg-surface">
+                    <View className="flex-row items-center justify-between gap-3 px-4 pb-2 pt-4">
+                      <ThemedText type="defaultSemiBold" className="flex-1">
+                        {group.exerciseName}
                       </ThemedText>
-                      <IconButton
-                        name="edit-2"
-                        size={16}
-                        accessibilityLabel={`Edit set ${set.setNumber} of ${exerciseName}`}
-                        onPress={() => handleEditSet(set.id)}
-                      />
-                      <IconButton
-                        name="trash-2"
-                        size={16}
-                        accessibilityLabel={`Delete set ${set.setNumber} of ${exerciseName}`}
-                        onPress={() => handleDeleteSet(set.id)}
-                      />
+                      <ThemedText className="text-[13px] opacity-60">
+                        {group.sets.length} {group.sets.length === 1 ? 'set' : 'sets'}
+                      </ThemedText>
                     </View>
-                  </Animated.View>
-                );
-              })
+
+                    <View className="px-4 pb-1">
+                      {group.sets.map((set, setIndex) => {
+                        const displaySetNumber = setIndex + 1;
+                        const qualitySuffix = set.powerQuality
+                          ? ` · ${powerQualityLabels[set.powerQuality]}`
+                          : '';
+
+                        return (
+                          <Animated.View
+                            key={set.id}
+                            entering={FadeInDown.duration(240)}
+                            exiting={FadeOut.duration(150)}
+                            layout={LinearTransition.duration(200)}>
+                            <View
+                              className={[
+                                'flex-row items-center gap-1 py-3',
+                                setIndex > 0 ? 'border-t border-line' : undefined,
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}>
+                              <View className="flex-1 gap-0.5">
+                                <ThemedText type="defaultSemiBold">
+                                  Set {displaySetNumber}
+                                </ThemedText>
+                                <ThemedText className="text-[13px] leading-5 opacity-60">
+                                  {getSetWorkLabel(set)} × {formatSetWeight(set.weight, set.unit)}
+                                  {qualitySuffix}
+                                </ThemedText>
+                              </View>
+                              <ThemedText
+                                type="defaultSemiBold"
+                                style={{ fontVariant: ['tabular-nums'], color: Palette.muted }}>
+                                {getSetTotalLabel(set)}
+                              </ThemedText>
+                              <IconButton
+                                name="edit-2"
+                                size={16}
+                                accessibilityLabel={`Edit set ${displaySetNumber} of ${group.exerciseName}`}
+                                onPress={() => handleEditSet(set.id)}
+                              />
+                              <IconButton
+                                name="trash-2"
+                                size={16}
+                                accessibilityLabel={`Delete set ${displaySetNumber} of ${group.exerciseName}`}
+                                onPress={() => handleDeleteSet(set.id)}
+                              />
+                            </View>
+                          </Animated.View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                </Animated.View>
+              ))
             )}
           </View>
 
