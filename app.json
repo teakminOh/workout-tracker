@@ -2,7 +2,7 @@
   "expo": {
     "name": "workout-tracker",
     "slug": "workout-tracker",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "workouttracker",
@@ -45,6 +45,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "76a9826d-d285-4096-9ca0-24ac9a40629a"
+      }
     }
   }
 }
