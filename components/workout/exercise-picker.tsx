@@ -85,10 +85,10 @@ export function ExercisePicker({ visible, onSelect, onClose }: ExercisePickerPro
       <Pressable className="flex-1 justify-end" style={backdropStyle} onPress={onClose}>
         <Pressable
           style={cardStyle}
-          className="max-h-[80%] rounded-t-10 bg-surface"
+          className="h-[80%] rounded-t-10 bg-surface"
           onPress={(event) => event.stopPropagation()}>
-          <SafeAreaView edges={['bottom']}>
-            <View className="gap-4 p-5">
+          <SafeAreaView edges={['bottom']} className="flex-1">
+            <View className="flex-1 gap-4 p-5">
               <View className="flex-row items-center justify-between gap-3">
                 <ThemedText type="subtitle">Choose exercise</ThemedText>
                 <PressableScale accessibilityLabel="Close" hitSlop={8} onPress={onClose}>
@@ -98,7 +98,11 @@ export function ExercisePicker({ visible, onSelect, onClose }: ExercisePickerPro
 
               <AppTextInput placeholder="Search exercises…" value={query} onChangeText={setQuery} />
 
-              <ScrollView keyboardShouldPersistTaps="handled" className="grow-0">
+              <ScrollView
+                className="flex-1"
+                contentContainerClassName="pb-2"
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}>
                 <View className="gap-2">
                   {filtered.map((exercise) => (
                     <PressableScale
