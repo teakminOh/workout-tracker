@@ -1,13 +1,15 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { LineChart } from 'react-native-gifted-charts';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
+import { AppTextInput } from '@/components/ui/app-text-input';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { AchievementBadge } from '@/components/workout/achievement-badge';
@@ -21,6 +23,7 @@ import {
   selectStrengthProfile,
   selectWorkoutActivity,
   type ExercisePersonalRecords,
+  type ExerciseHistoryOption,
   type ExerciseTrendPoint,
   type PersonalRecordKind,
 } from '@/features/workouts/workout-selectors';
@@ -32,6 +35,7 @@ const cardStyle = { borderCurve: 'continuous' } as const;
 const SQUARE = 13;
 const SQUARE_GAP = 3;
 const EMPTY_TREND: ExerciseTrendPoint[] = [];
+const backdropStyle = { backgroundColor: 'rgba(0, 0, 0, 0.6)' } as const;
 
 const recordKindLabels: Record<PersonalRecordKind, string> = {
   weight: 'Heaviest',
@@ -53,6 +57,110 @@ const trendByCategory: Record<
   power: { title: 'Max weight', select: (point) => point.maxWeight },
   untracked: null,
 };
+
+function TrendExercisePicker({
+  options,
+  selectedExerciseId,
+  visible,
+  onClose,
+  onSelect,
+}: {
+  options: ExerciseHistoryOption[];
+  selectedExerciseId: string | null;
+  visible: boolean;
+  onClose: () => void;
+  onSelect: (exerciseId: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const filteredOptions = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return normalizedQuery
+      ? options.filter((option) => option.exerciseName.toLowerCase().includes(normalizedQuery))
+      : options;
+  }, [options, query]);
+
+  const handleClose = () => {
+    setQuery('');
+    onClose();
+  };
+
+  return (
+    <Modal
+      transparent
+      statusBarTranslucent
+      visible={visible}
+      animationType="fade"
+      onRequestClose={handleClose}>
+      <Pressable className="flex-1 justify-end" style={backdropStyle} onPress={handleClose}>
+        <Pressable
+          style={cardStyle}
+          className="h-[80%] rounded-t-10 bg-surface"
+          onPress={(event) => event.stopPropagation()}>
+          <SafeAreaView edges={['bottom']} className="flex-1">
+            <View className="flex-1 gap-4 p-5">
+              <View className="flex-row items-center justify-between gap-3">
+                <ThemedText type="subtitle">Choose exercise</ThemedText>
+                <PressableScale accessibilityLabel="Close" hitSlop={8} onPress={handleClose}>
+                  <Icon name="x" size={20} color={Palette.muted} />
+                </PressableScale>
+              </View>
+
+              <AppTextInput
+                placeholder="Search exercises…"
+                value={query}
+                onChangeText={setQuery}
+              />
+
+              <ScrollView
+                className="flex-1"
+                contentContainerClassName="gap-2 pb-2"
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}>
+                {filteredOptions.map((option) => {
+                  const isSelected = option.exerciseId === selectedExerciseId;
+
+                  return (
+                    <PressableScale
+                      key={option.exerciseId}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      style={cardStyle}
+                      className={`flex-row items-center justify-between gap-3 rounded-10 p-4 ${
+                        isSelected ? 'bg-accent-soft' : 'bg-raised'
+                      }`}
+                      onPress={() => {
+                        setQuery('');
+                        onSelect(option.exerciseId);
+                      }}>
+                      <View className="flex-1 gap-1">
+                        <ThemedText
+                          type="defaultSemiBold"
+                          style={isSelected ? { color: Palette.accent } : undefined}>
+                          {option.exerciseName}
+                        </ThemedText>
+                        <ThemedText className="text-[13px] opacity-60">
+                          {option.sessionCount}{' '}
+                          {option.sessionCount === 1 ? 'workout' : 'workouts'}
+                        </ThemedText>
+                      </View>
+                      {isSelected ? <Icon name="check" color={Palette.accent} /> : null}
+                    </PressableScale>
+                  );
+                })}
+
+                {filteredOptions.length === 0 ? (
+                  <ThemedText className="py-4 text-center opacity-60">
+                    No exercises match “{query}”.
+                  </ThemedText>
+                ) : null}
+              </ScrollView>
+            </View>
+          </SafeAreaView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
 
 function chunkWeeks<T>(items: T[]): T[][] {
   const weeks: T[][] = [];
@@ -166,6 +274,7 @@ export default function StatsScreen() {
   const { width } = useWindowDimensions();
 
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
+  const [isTrendPickerVisible, setIsTrendPickerVisible] = useState(false);
 
   useEffect(() => {
     if (!selectedExerciseId && exerciseOptions.length > 0) {
@@ -351,25 +460,25 @@ export default function StatsScreen() {
         {exerciseOptions.length > 0 ? (
           <View className="gap-3">
             <ThemedText type="label">Trends</ThemedText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View className="flex-row gap-2">
-                {exerciseOptions.map((option) => {
-                  const isSelected = option.exerciseId === selectedExerciseId;
-                  return (
-                    <PressableScale
-                      key={option.exerciseId}
-                      className={`rounded-full px-4 py-2 ${isSelected ? 'bg-accent' : 'bg-raised'}`}
-                      onPress={() => setSelectedExerciseId(option.exerciseId)}>
-                      <ThemedText
-                        type="defaultSemiBold"
-                        style={{ color: isSelected ? Palette.onAccent : Palette.cream }}>
-                        {option.exerciseName}
-                      </ThemedText>
-                    </PressableScale>
-                  );
-                })}
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`Choose trend exercise. Currently ${selectedOption?.exerciseName ?? 'none selected'}`}
+              style={cardStyle}
+              className="flex-row items-center justify-between gap-3 rounded-10 bg-raised p-4"
+              onPress={() => setIsTrendPickerVisible(true)}>
+              <View className="flex-1 gap-1">
+                <ThemedText type="defaultSemiBold">
+                  {selectedOption?.exerciseName ?? 'Choose exercise'}
+                </ThemedText>
+                {selectedOption ? (
+                  <ThemedText className="text-[13px] opacity-60">
+                    {selectedOption.sessionCount}{' '}
+                    {selectedOption.sessionCount === 1 ? 'workout' : 'workouts'}
+                  </ThemedText>
+                ) : null}
               </View>
-            </ScrollView>
+              <Icon name="chevron-down" size={20} color={Palette.muted} />
+            </PressableScale>
 
             <View style={cardStyle} className="gap-6 rounded-10 bg-surface p-5">
               {trend.length >= 2 && trendConfig ? (
@@ -385,6 +494,17 @@ export default function StatsScreen() {
                 </ThemedText>
               )}
             </View>
+
+            <TrendExercisePicker
+              options={exerciseOptions}
+              selectedExerciseId={selectedExerciseId}
+              visible={isTrendPickerVisible}
+              onClose={() => setIsTrendPickerVisible(false)}
+              onSelect={(exerciseId) => {
+                setSelectedExerciseId(exerciseId);
+                setIsTrendPickerVisible(false);
+              }}
+            />
           </View>
         ) : null}
 

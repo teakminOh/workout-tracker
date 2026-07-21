@@ -5,6 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
+import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { categoryLabels, muscleLabels } from '@/components/workout/exercise-picker';
@@ -46,10 +47,9 @@ export default function ExercisesScreen() {
     <ThemedView className="flex-1">
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-7 px-5 py-8"
+        contentContainerClassName="gap-7 px-5 pb-28 pt-8"
         showsVerticalScrollIndicator={false}>
         <View className="gap-3">
-          <ThemedText type="label">Exercises</ThemedText>
           {library.length > 0 ? (
             library.map((exercise) => (
               <View
@@ -101,7 +101,7 @@ export default function ExercisesScreen() {
           ) : (
             <View style={cardStyle} className="rounded-10 bg-surface p-5">
               <ThemedText className="opacity-60">
-                No exercises yet. Create your first one below.
+                No exercises yet. Tap + to create your first one.
               </ThemedText>
             </View>
           )}
@@ -130,13 +130,16 @@ export default function ExercisesScreen() {
             ))}
           </View>
         ) : null}
-
-        <AppButton
-          title="Create new exercise"
-          icon="plus"
-          onPress={() => router.push('/create-exercise' as Href)}
-        />
       </ScrollView>
+      <View pointerEvents="box-none" className="absolute bottom-5 left-0 right-0 items-center">
+        <PressableScale
+          accessibilityLabel="Create new exercise"
+          accessibilityRole="button"
+          className="h-16 w-16 items-center justify-center rounded-full bg-accent"
+          onPress={() => router.push('/create-exercise' as Href)}>
+          <Icon name="plus" size={30} color={Palette.onAccent} />
+        </PressableScale>
+      </View>
     </ThemedView>
   );
 }
