@@ -652,11 +652,12 @@ export const selectActiveSessionExerciseReferences = createSelector(
           return null;
         }
 
-        const suggestedSets = getSuggestedSetsForProgramExercise({
+        const progressionSets = getSuggestedSetsForProgramExercise({
           programExercise,
           progressionRules,
           sets: lastPerformance.sets,
         });
+        const suggestedSets = getFreestyleSuggestedSets(lastPerformance.sets);
 
         return {
           programExerciseId: programExercise.id,
@@ -664,7 +665,7 @@ export const selectActiveSessionExerciseReferences = createSelector(
           dateLabel: getDateLabel(new Date(lastPerformance.session.startedAt)),
           setsLabel: formatWorkoutSetsSummary(lastPerformance.sets),
           bestSetLabel: formatWorkoutSet(getBestSet(lastPerformance.sets)),
-          suggestion: getSuggestedSetText(lastPerformance.sets, suggestedSets),
+          suggestion: getSuggestedSetText(lastPerformance.sets, progressionSets),
           suggestedSets,
         };
       })

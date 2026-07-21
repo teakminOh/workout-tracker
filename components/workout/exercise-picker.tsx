@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
@@ -84,49 +85,53 @@ export function ExercisePicker({ visible, onSelect, onClose }: ExercisePickerPro
       <Pressable className="flex-1 justify-end" style={backdropStyle} onPress={onClose}>
         <Pressable
           style={cardStyle}
-          className="max-h-[80%] gap-4 rounded-t-10 bg-surface p-5"
+          className="max-h-[80%] rounded-t-10 bg-surface"
           onPress={(event) => event.stopPropagation()}>
-          <View className="flex-row items-center justify-between gap-3">
-            <ThemedText type="subtitle">Choose exercise</ThemedText>
-            <PressableScale accessibilityLabel="Close" hitSlop={8} onPress={onClose}>
-              <Icon name="x" size={20} color={Palette.muted} />
-            </PressableScale>
-          </View>
-
-          <AppTextInput placeholder="Search exercises…" value={query} onChangeText={setQuery} />
-
-          <ScrollView keyboardShouldPersistTaps="handled" className="grow-0">
-            <View className="gap-2">
-              {filtered.map((exercise) => (
-                <PressableScale
-                  key={exercise.id}
-                  style={cardStyle}
-                  className="gap-1 rounded-10 bg-raised p-4"
-                  onPress={() => onSelect(exercise.id)}>
-                  <ThemedText type="defaultSemiBold">{exercise.name}</ThemedText>
-                  <ThemedText className="text-[13px] leading-5 opacity-60">
-                    {exercise.muscleGroups && exercise.muscleGroups.length > 0
-                      ? `${exercise.muscleGroups.map((group) => muscleLabels[group]).join(', ')} · `
-                      : ''}
-                    {categoryLabels[exercise.trainingGoal]}
-                  </ThemedText>
+          <SafeAreaView edges={['bottom']}>
+            <View className="gap-4 p-5">
+              <View className="flex-row items-center justify-between gap-3">
+                <ThemedText type="subtitle">Choose exercise</ThemedText>
+                <PressableScale accessibilityLabel="Close" hitSlop={8} onPress={onClose}>
+                  <Icon name="x" size={20} color={Palette.muted} />
                 </PressableScale>
-              ))}
-              {filtered.length === 0 ? (
-                <ThemedText className="opacity-60">No exercises match “{query}”.</ThemedText>
-              ) : null}
-            </View>
-          </ScrollView>
+              </View>
 
-          <PressableScale
-            style={cardStyle}
-            className="flex-row items-center justify-center gap-2 rounded-10 bg-raised p-4"
-            onPress={handleCreateNew}>
-            <Icon name="plus" size={18} color={Palette.accent} />
-            <ThemedText type="defaultSemiBold" style={{ color: Palette.accent }}>
-              Create new exercise
-            </ThemedText>
-          </PressableScale>
+              <AppTextInput placeholder="Search exercises…" value={query} onChangeText={setQuery} />
+
+              <ScrollView keyboardShouldPersistTaps="handled" className="grow-0">
+                <View className="gap-2">
+                  {filtered.map((exercise) => (
+                    <PressableScale
+                      key={exercise.id}
+                      style={cardStyle}
+                      className="gap-1 rounded-10 bg-raised p-4"
+                      onPress={() => onSelect(exercise.id)}>
+                      <ThemedText type="defaultSemiBold">{exercise.name}</ThemedText>
+                      <ThemedText className="text-[13px] leading-5 opacity-60">
+                        {exercise.muscleGroups && exercise.muscleGroups.length > 0
+                          ? `${exercise.muscleGroups.map((group) => muscleLabels[group]).join(', ')} · `
+                          : ''}
+                        {categoryLabels[exercise.trainingGoal]}
+                      </ThemedText>
+                    </PressableScale>
+                  ))}
+                  {filtered.length === 0 ? (
+                    <ThemedText className="opacity-60">No exercises match “{query}”.</ThemedText>
+                  ) : null}
+                </View>
+              </ScrollView>
+
+              <PressableScale
+                style={cardStyle}
+                className="flex-row items-center justify-center gap-2 rounded-10 bg-raised p-4"
+                onPress={handleCreateNew}>
+                <Icon name="plus" size={18} color={Palette.accent} />
+                <ThemedText type="defaultSemiBold" style={{ color: Palette.accent }}>
+                  Create new exercise
+                </ThemedText>
+              </PressableScale>
+            </View>
+          </SafeAreaView>
         </Pressable>
       </Pressable>
     </Modal>

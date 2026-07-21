@@ -1,11 +1,13 @@
 import { Stack, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   TextInput,
   View,
+  type KeyboardTypeOptions,
   type TextStyle,
 } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
@@ -52,17 +54,64 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import type { PowerQuality, ProgramExercise, WeightUnit, WorkoutSet } from '@/types/workout';
 import { formatDuration, parseWorkoutNumberInput } from '@/utils/workout-formatters';
 
-const inputClassName =
-  'min-h-14 flex-1 rounded-10 bg-raised px-4 text-center text-cream';
-
 const inputTextStyle: TextStyle = {
-  borderCurve: 'continuous',
   fontSize: 22,
   fontWeight: '600',
   fontVariant: ['tabular-nums'],
+  height: 40,
+  paddingHorizontal: 0,
+  paddingVertical: 0,
+  textAlign: 'left',
+  textAlignVertical: 'center',
+  writingDirection: 'ltr',
 };
 
 const cardStyle = { borderCurve: 'continuous' } as const;
+
+type CenteredNumberInputProps = {
+  keyboardType: KeyboardTypeOptions;
+  onChangeText: (value: string) => void;
+  value: string;
+};
+
+function CenteredNumberInput({
+  keyboardType,
+  onChangeText,
+  value,
+}: CenteredNumberInputProps) {
+  const inputRef = useRef<TextInput>(null);
+  const inputWidth = value.length > 0 ? value.length * 15 + 6 : 4;
+
+  const placeCaretAtEnd = () => {
+    requestAnimationFrame(() => {
+      inputRef.current?.setNativeProps({
+        selection: { start: value.length, end: value.length },
+      });
+    });
+  };
+
+  return (
+    <Pressable
+      style={cardStyle}
+      className="min-h-14 flex-1 items-center justify-center rounded-10 bg-raised px-4"
+      onPress={() => {
+        inputRef.current?.focus();
+        placeCaretAtEnd();
+      }}>
+      <TextInput
+        ref={inputRef}
+        className="absolute text-cream"
+        style={[inputTextStyle, { width: inputWidth }]}
+        keyboardType={keyboardType}
+        keyboardAppearance="dark"
+        selectionColor={Palette.accent}
+        value={value}
+        onChangeText={onChangeText}
+        onFocus={placeCaretAtEnd}
+      />
+    </Pressable>
+  );
+}
 
 const weightStep = 2.5;
 
@@ -128,6 +177,54 @@ const formatPersonalRecord = (record: SessionPersonalRecord) =>
 const formatNumberInputValue = (value: number) =>
   Number.isInteger(value) ? value.toString() : Number(value.toFixed(2)).toString();
 
+type LiveWorkoutMetricsProps = {
+  lastSetCompletedAt?: string;
+  plannedTotalSets: number;
+  startedAt: string;
+  totalSets: number;
+  totalVolume: number;
+};
+
+function LiveWorkoutMetrics({
+  lastSetCompletedAt,
+  plannedTotalSets,
+  startedAt,
+  totalSets,
+  totalVolume,
+}: LiveWorkoutMetricsProps) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const durationSeconds = Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 1000));
+  const restSeconds = lastSetCompletedAt
+    ? Math.max(0, Math.floor((now - new Date(lastSetCompletedAt).getTime()) / 1000))
+    : null;
+  const sessionProgress = plannedTotalSets > 0 ? totalSets / plannedTotalSets : 0;
+
+  return (
+    <WorkoutAnalyticsSummary
+      metrics={[
+        { label: 'Sets', value: totalSets },
+        { label: 'Volume', value: totalVolume },
+        { label: 'Time', value: formatDuration(durationSeconds) },
+        { label: 'Rest', value: restSeconds !== null ? formatDuration(restSeconds) : '—' },
+      ]}>
+      {plannedTotalSets > 0 ? (
+        <View className="gap-2">
+          <ProgressBar progress={sessionProgress} />
+          <ThemedText type="label" style={{ alignSelf: 'flex-end' }}>
+            {totalSets}/{plannedTotalSets} target sets
+          </ThemedText>
+        </View>
+      ) : null}
+    </WorkoutAnalyticsSummary>
+  );
+}
+
 const getAdjustedNumberInput = ({
   delta,
   minimum,
@@ -169,7 +266,6 @@ export default function StartWorkoutScreen() {
   const [reps, setReps] = useState('');
   const [weight, setWeight] = useState('');
   const [powerQuality, setPowerQuality] = useState<PowerQuality | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const [pickerVisible, setPickerVisible] = useState(false);
 
   const isFreestyle = activeSession ? !activeSession.workoutDayTemplateId : false;
@@ -220,7 +316,7 @@ export default function StartWorkoutScreen() {
           : fallbackWorkAmount?.toString() ?? '',
         weightValue: suggestedSet
           ? formatNumberInputValue(suggestedSet.weight)
-          : plannedExercise?.programExercise.targetWeight?.toString() ?? '',
+          : plannedExercise?.programExercise.targetWeight?.toString() ?? '0',
       };
     },
     [getLoggedSetCountForPlannedExercise, lastExerciseReferences, plannedExercises]
@@ -238,14 +334,6 @@ export default function StartWorkoutScreen() {
     },
     [getDraftSetValues]
   );
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (activeSession) {
@@ -300,23 +388,11 @@ export default function StartWorkoutScreen() {
   const isTimeBasedExercise = selectedTrackingMode === 'time';
   const shouldShowPowerQualityPicker =
     selectedPlannedExercise?.programExercise.trainingGoal === 'power';
-  const durationSeconds = useMemo(() => {
-    if (!activeSession) {
-      return 0;
-    }
-
-    return Math.max(0, Math.floor((now - new Date(activeSession.startedAt).getTime()) / 1000));
-  }, [activeSession, now]);
-
   const lastLoggedSet = activeSets.length > 0 ? activeSets[activeSets.length - 1] : null;
-  const restSeconds = lastLoggedSet
-    ? Math.max(0, Math.floor((now - new Date(lastLoggedSet.completedAt).getTime()) / 1000))
-    : null;
   const plannedTotalSets = plannedExercises.reduce(
     (total, plannedExercise) => total + Math.max(0, plannedExercise.programExercise.targetSets),
     0
   );
-  const sessionProgress = plannedTotalSets > 0 ? totalSets / plannedTotalSets : 0;
 
   const parsedWorkAmount = parseWorkoutNumberInput(reps);
   const parsedWeight = parseWorkoutNumberInput(weight);
@@ -577,7 +653,10 @@ export default function StartWorkoutScreen() {
       dayName: activeDay?.name,
       totalSets,
       totalVolume,
-      durationSeconds,
+      durationSeconds: Math.max(
+        0,
+        Math.floor((Date.now() - new Date(activeSession.startedAt).getTime()) / 1000)
+      ),
       personalRecords: sessionPersonalRecords,
       muscleGroups: sessionMuscleGroups,
       focus: sessionFocus,
@@ -707,22 +786,13 @@ export default function StartWorkoutScreen() {
               : 'Freestyle workout · add and log any exercise'}
           </ThemedText>
 
-          <WorkoutAnalyticsSummary
-            metrics={[
-              { label: 'Sets', value: totalSets },
-              { label: 'Volume', value: totalVolume },
-              { label: 'Time', value: formatDuration(durationSeconds) },
-              { label: 'Rest', value: restSeconds !== null ? formatDuration(restSeconds) : '—' },
-            ]}>
-            {plannedTotalSets > 0 ? (
-              <View className="gap-2">
-                <ProgressBar progress={sessionProgress} />
-                <ThemedText type="label" style={{ alignSelf: 'flex-end' }}>
-                  {totalSets}/{plannedTotalSets} target sets
-                </ThemedText>
-              </View>
-            ) : null}
-          </WorkoutAnalyticsSummary>
+          <LiveWorkoutMetrics
+            lastSetCompletedAt={lastLoggedSet?.completedAt}
+            plannedTotalSets={plannedTotalSets}
+            startedAt={activeSession.startedAt}
+            totalSets={totalSets}
+            totalVolume={totalVolume}
+          />
 
           <View className="gap-3">
             <View className="flex-row items-center justify-between">
@@ -873,14 +943,8 @@ export default function StartWorkoutScreen() {
                   color={Palette.cream}
                   onPress={() => handleAdjustReps(isTimeBasedExercise ? -5 : -1)}
                 />
-                <TextInput
-                  className={inputClassName}
-                  style={inputTextStyle}
+                <CenteredNumberInput
                   keyboardType="numeric"
-                  keyboardAppearance="dark"
-                  selectionColor={Palette.accent}
-                  placeholder={isTimeBasedExercise ? '30' : '10'}
-                  placeholderTextColor={Palette.faint}
                   value={reps}
                   onChangeText={setReps}
                 />
@@ -907,16 +971,8 @@ export default function StartWorkoutScreen() {
                   color={Palette.cream}
                   onPress={() => handleAdjustWeight(-weightStep)}
                 />
-                <TextInput
-                  className={inputClassName}
-                  style={inputTextStyle}
+                <CenteredNumberInput
                   keyboardType="decimal-pad"
-                  keyboardAppearance="dark"
-                  selectionColor={Palette.accent}
-                  placeholder={
-                    selectedPlannedExercise?.programExercise.targetWeight?.toString() ?? '0'
-                  }
-                  placeholderTextColor={Palette.faint}
                   value={weight}
                   onChangeText={setWeight}
                 />
