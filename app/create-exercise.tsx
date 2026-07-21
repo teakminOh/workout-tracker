@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 
@@ -397,6 +397,18 @@ export default function CreateExerciseScreen() {
             disabled={!canSave}
             onPress={handleSave}
           />
+          {existing?.source === 'custom' ? (
+            <AppButton
+              title="Merge into built-in exercise"
+              variant="secondary"
+              onPress={() =>
+                router.push({
+                  pathname: '/merge-exercises',
+                  params: { sourceExerciseId: existing.id },
+                } as Href)
+              }
+            />
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </ThemedView>

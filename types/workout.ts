@@ -197,6 +197,10 @@ export type WorkoutState = {
   profile?: UserProfile;
   /** Achievements that have ever been earned — kept sticky across data deletion. */
   earnedAchievementIds?: string[];
+  /** Last built-in catalog version whose duplicate suggestions were fully reviewed. */
+  exerciseCatalogReviewVersion?: number;
+  /** Custom/built-in pairs the user explicitly chose to keep separate. */
+  dismissedExerciseMergePairs?: string[];
 };
 
 export type UpdateProfileInput = UserProfile;
@@ -223,6 +227,13 @@ export type SetExerciseHiddenInput = {
   exerciseId: string;
   isHidden: boolean;
 };
+
+export type MergeExerciseInput = {
+  sourceExerciseId: string;
+  targetExerciseId: string;
+};
+
+export type DismissExerciseMergeSuggestionInput = MergeExerciseInput;
 
 export type StartWorkoutSessionInput = {
   programId: string;

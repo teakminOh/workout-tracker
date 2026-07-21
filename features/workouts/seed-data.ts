@@ -1,4 +1,7 @@
-import { PERSONAL_EXERCISE_CATALOG } from '@/features/workouts/exercise-catalog';
+import {
+  EXERCISE_CATALOG_VERSION,
+  PERSONAL_EXERCISE_CATALOG,
+} from '@/features/workouts/exercise-catalog';
 import type { WorkoutState } from '@/types/workout';
 
 const defaultProgressionRuleId = 'rule-double-progression-5-10';
@@ -32,4 +35,6 @@ export const initialWorkoutState: WorkoutState = {
     },
   },
   activeWorkoutSessionId: null,
+  exerciseCatalogReviewVersion: EXERCISE_CATALOG_VERSION,
+  dismissedExerciseMergePairs: [],
 };

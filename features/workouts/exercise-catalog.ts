@@ -10,6 +10,8 @@ import type {
 
 const catalogTimestamp = '2026-07-21T00:00:00.000Z';
 
+export const EXERCISE_CATALOG_VERSION = 1;
+
 type CatalogExerciseInput = {
   id: string;
   name: string;
@@ -83,3 +85,31 @@ export const PERSONAL_EXERCISE_CATALOG: Record<string, Exercise> = Object.fromEn
 );
 
 export const PERSONAL_EXERCISE_IDS = new Set(Object.keys(PERSONAL_EXERCISE_CATALOG));
+
+export const PERSONAL_EXERCISE_ALIASES: Record<string, string[]> = {
+  'bench-press': ['barbell bench press', 'flat bench', 'benchpress'],
+  'box-jump': ['box jumps'],
+  'bulgarian-split-squat': ['bulgarian split squats', 'split squat'],
+  'calf-raise': ['calf raises'],
+  'power-clean': ['power cleans'],
+  deadlift: ['conventional deadlift'],
+  'explosive-pull-up': ['explosive pullup', 'explosive pullups'],
+  'rope-face-pull': ['face pull', 'face pulls', 'face pulls rope'],
+  'hip-thrust': ['hip thrusts'],
+  'chest-supported-row': ['chest supported rows'],
+  'incline-dumbbell-press': ['incline dumbell press', 'incline db press'],
+  'machine-lateral-raise': ['lateral raise machine', 'lateral raises machine'],
+  'leg-curl': ['leg curls', 'hamstring curl'],
+  'leg-extension': ['leg extensions'],
+  'shoulder-press': ['ohp', 'overhead press', 'shoulder press'],
+  'overhead-triceps-extension': ['overhead tricep extension', 'overhead triceps extensions'],
+  'pec-fly': ['pec flies', 'chest fly'],
+  'plyometric-push-up': ['plyo pushup', 'plyo pushups', 'plyometric pushups'],
+  'machine-preacher-curl': ['preacher curl machine', 'preacher biceps curls machine'],
+  'pull-up': ['pullup', 'pullups', 'pull up', 'pull ups', 'weighted pullup', 'weighted pull ups'],
+  'reverse-fly': ['reverse flies', 'rear delt fly'],
+  curl: ['seated bicep curl', 'seated bicep curls', 'seated dumbbell curl'],
+  squat: ['barbell squat', 'back squat'],
+  'triceps-pushdown': ['tricep pushdown', 'triceps pushdowns'],
+  dip: ['dips', 'weighted dip', 'weighted dips'],
+};

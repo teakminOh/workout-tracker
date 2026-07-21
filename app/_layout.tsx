@@ -60,6 +60,7 @@ export default function RootLayout() {
           <Stack.Screen name="program/[programId]/edit" options={{ title: 'Edit Program' }} />
           <Stack.Screen name="start-workout" options={{ title: 'Workout' }} />
           <Stack.Screen name="create-exercise" options={{ title: 'Exercise' }} />
+          <Stack.Screen name="merge-exercises" options={{ title: 'Merge Exercises' }} />
           <Stack.Screen name="session/[sessionId]" options={{ title: 'Workout' }} />
         </Stack>
         <StatusBar style="light" />

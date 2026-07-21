@@ -18,10 +18,12 @@ import type {
   ArchiveWorkoutDayInput,
   CreateExerciseInput,
   CreateWorkoutProgramExerciseInput,
+  DismissExerciseMergeSuggestionInput,
   DeleteExerciseInput,
   CreateWorkoutProgramInput,
   DeleteSetInput,
   DeleteWorkoutProgramInput,
+  MergeExerciseInput,
   RemoveExerciseFromSessionInput,
   RepeatWorkoutSessionInput,
   ReorderProgramExercisesInput,
@@ -836,6 +838,78 @@ export const workoutSlice = createSlice({
         exercise.isHidden = action.payload.isHidden;
       }
     },
+    mergeExercise(state, action: PayloadAction<MergeExerciseInput>) {
+      const { sourceExerciseId, targetExerciseId } = action.payload;
+      const source = state.exercises[sourceExerciseId];
+      const target = state.exercises[targetExerciseId];
+
+      if (
+        sourceExerciseId === targetExerciseId ||
+        source?.source !== 'custom' ||
+        target?.source !== 'built_in'
+      ) {
+        return;
+      }
+
+      Object.values(state.workoutSets).forEach((set) => {
+        if (set.exerciseId === sourceExerciseId) {
+          set.exerciseId = targetExerciseId;
+        }
+      });
+
+      Object.values(state.programExercises).forEach((programExercise) => {
+        if (programExercise.exerciseId === sourceExerciseId) {
+          programExercise.exerciseId = targetExerciseId;
+        }
+      });
+
+      Object.values(state.workoutDayTemplates).forEach((day) => {
+        day.exerciseIds = day.exerciseIds.map((exerciseId) =>
+          exerciseId === sourceExerciseId ? targetExerciseId : exerciseId
+        );
+      });
+
+      Object.values(state.workoutSessions).forEach((session) => {
+        if (!session.exerciseIds) {
+          return;
+        }
+
+        session.exerciseIds = [
+          ...new Set(
+            session.exerciseIds.map((exerciseId) =>
+              exerciseId === sourceExerciseId ? targetExerciseId : exerciseId
+            )
+          ),
+        ];
+      });
+
+      target.isHidden = false;
+      if (state.lastCreatedExerciseId === sourceExerciseId) {
+        state.lastCreatedExerciseId = null;
+      }
+      state.dismissedExerciseMergePairs = (state.dismissedExerciseMergePairs ?? []).filter(
+        (pair) => !pair.startsWith(`${sourceExerciseId}:`)
+      );
+      delete state.exercises[sourceExerciseId];
+    },
+    dismissExerciseMergeSuggestion(
+      state,
+      action: PayloadAction<DismissExerciseMergeSuggestionInput>
+    ) {
+      const { sourceExerciseId, targetExerciseId } = action.payload;
+      const pair = `${sourceExerciseId}:${targetExerciseId}`;
+      state.dismissedExerciseMergePairs ??= [];
+
+      if (!state.dismissedExerciseMergePairs.includes(pair)) {
+        state.dismissedExerciseMergePairs.push(pair);
+      }
+    },
+    completeExerciseCatalogReview(state, action: PayloadAction<number>) {
+      state.exerciseCatalogReviewVersion = Math.max(
+        state.exerciseCatalogReviewVersion ?? 0,
+        action.payload
+      );
+    },
     clearLastCreatedExercise(state) {
       state.lastCreatedExerciseId = null;
     },
@@ -939,6 +1013,7 @@ export const {
   archiveProgramExercise,
   archiveWorkoutDay,
   clearCurrentWorkout,
+  completeExerciseCatalogReview,
   clearLastCreatedExercise,
   clearWorkoutHistory,
   createExercise,
@@ -946,12 +1021,14 @@ export const {
   deleteExercise,
   deleteSet,
   deleteWorkoutProgram,
+  dismissExerciseMergeSuggestion,
   excludeExerciseFromAnalytics,
   finishCurrentWorkout,
   hideAllWorkoutsFromHistory,
   hideWorkoutFromHistory,
   hydrateWorkoutState,
   markAchievementsEarned,
+  mergeExercise,
   removeExerciseFromActiveSession,
   repeatWorkoutSession,
   reorderProgramExercises,

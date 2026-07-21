@@ -1,4 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
+import { useEffect } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -9,9 +10,14 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
 import {
   selectActiveWorkoutSession,
+  selectExerciseMergeReview,
   selectProgramSummaries,
 } from '@/features/workouts/workout-selectors';
-import { startFreestyleWorkoutSession } from '@/features/workouts/workout-slice';
+import { EXERCISE_CATALOG_VERSION } from '@/features/workouts/exercise-catalog';
+import {
+  completeExerciseCatalogReview,
+  startFreestyleWorkoutSession,
+} from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 const cardStyle = { borderCurve: 'continuous' } as const;
@@ -21,6 +27,13 @@ export default function HomeScreen() {
   const dispatch = useAppDispatch();
   const programs = useAppSelector(selectProgramSummaries);
   const activeSession = useAppSelector(selectActiveWorkoutSession);
+  const mergeReview = useAppSelector(selectExerciseMergeReview);
+
+  useEffect(() => {
+    if (mergeReview.isPending && mergeReview.suggestions.length === 0) {
+      dispatch(completeExerciseCatalogReview(EXERCISE_CATALOG_VERSION));
+    }
+  }, [dispatch, mergeReview.isPending, mergeReview.suggestions.length]);
 
   const handleStartFreestyle = () => {
     if (activeSession) {
@@ -54,6 +67,26 @@ export default function HomeScreen() {
           iconPosition="left"
           onPress={handleStartFreestyle}
         />
+
+        {mergeReview.isPending && mergeReview.suggestions.length > 0 ? (
+          <PressableScale
+            accessibilityRole="button"
+            style={cardStyle}
+            className="gap-2 rounded-10 bg-accent-soft p-5"
+            onPress={() => router.push('/merge-exercises' as Href)}>
+            <View className="flex-row items-center justify-between gap-3">
+              <ThemedText type="subtitle" style={{ color: Palette.accent }}>
+                Match your exercises
+              </ThemedText>
+              <Icon name="chevron-right" size={22} color={Palette.accent} />
+            </View>
+            <ThemedText className="opacity-70">
+              We found {mergeReview.suggestions.length}{' '}
+              {mergeReview.suggestions.length === 1 ? 'exercise' : 'exercises'} that may match new
+              built-in exercises. Review them once to keep your history together.
+            </ThemedText>
+          </PressableScale>
+        ) : null}
 
         <View className="gap-3">
           <ThemedText type="label">Programs</ThemedText>

@@ -28,6 +28,11 @@ import {
   type StrengthBand,
 } from '@/features/workouts/strength-standards';
 import { ACHIEVEMENTS, type AchievementStats } from '@/features/workouts/achievements';
+import { EXERCISE_CATALOG_VERSION } from '@/features/workouts/exercise-catalog';
+import {
+  getExerciseMergeSuggestions,
+  type ExerciseMergeSuggestion,
+} from '@/features/workouts/exercise-merge';
 import type { IconName } from '@/components/ui/icon';
 import type { RootState } from '@/store';
 import type {
@@ -241,6 +246,7 @@ const selectProgramExercises = (state: RootState) => state.workout.programExerci
 const selectWorkoutSessions = (state: RootState) => state.workout.workoutSessions;
 const selectWorkoutSetsById = (state: RootState) => state.workout.workoutSets;
 const selectProgressionRules = (state: RootState) => state.workout.progressionRules;
+const selectWorkoutState = (state: RootState) => state.workout;
 
 const getExerciseMuscleContributions = (
   exercise: WorkoutState['exercises'][string] | undefined
@@ -261,17 +267,15 @@ const selectActiveWorkoutSessionId = (state: RootState) => state.workout.activeW
  */
 const selectAnalyticsWorkoutSetsById = createSelector([selectWorkoutSetsById], (workoutSets) => {
   const filtered: typeof workoutSets = {};
-  let hasExcluded = false;
 
   for (const [id, set] of Object.entries(workoutSets)) {
     if (set.excludedFromAnalytics) {
-      hasExcluded = true;
       continue;
     }
     filtered[id] = set;
   }
 
-  return hasExcluded ? filtered : workoutSets;
+  return filtered;
 });
 
 export const selectAllCompletedSessions = createSelector([selectWorkoutSessions], (workoutSessions) => {
@@ -1745,6 +1749,30 @@ export const selectHiddenBuiltInExercises = createSelector([selectExercises], (e
   Object.values(exercises)
     .filter((exercise) => exercise.source === 'built_in' && exercise.isHidden)
     .sort((a, b) => a.name.localeCompare(b.name))
+);
+
+export const selectBuiltInExercises = createSelector([selectExercises], (exercises) =>
+  Object.values(exercises)
+    .filter((exercise) => exercise.source === 'built_in')
+    .sort((a, b) => a.name.localeCompare(b.name))
+);
+
+export type ExerciseMergeReview = {
+  isPending: boolean;
+  suggestions: ExerciseMergeSuggestion[];
+};
+
+export const selectExerciseMergeReview = createSelector(
+  [selectWorkoutState],
+  (workoutState): ExerciseMergeReview => {
+    const isPending =
+      (workoutState.exerciseCatalogReviewVersion ?? 0) < EXERCISE_CATALOG_VERSION;
+
+    return {
+      isPending,
+      suggestions: isPending ? getExerciseMergeSuggestions(workoutState) : [],
+    };
+  }
 );
 
 export const selectLastCreatedExerciseId = (state: RootState) =>

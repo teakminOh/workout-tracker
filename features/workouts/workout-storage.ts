@@ -84,6 +84,11 @@ function migrateWorkoutState(state: WorkoutState): WorkoutState {
     }
   });
 
+  // Persisted users predate the catalog review. Fresh installs receive the
+  // current version from initialWorkoutState and never enter this migration.
+  state.exerciseCatalogReviewVersion ??= 0;
+  state.dismissedExerciseMergePairs ??= [];
+
   return state;
 }
 
