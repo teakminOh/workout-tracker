@@ -642,7 +642,7 @@ export default function StartWorkoutScreen() {
     setPowerQuality(null);
   };
 
-  const handleFinishWorkout = () => {
+  const completeWorkout = () => {
     if (!activeSession) {
       return;
     }
@@ -669,7 +669,7 @@ export default function StartWorkoutScreen() {
     dispatch(finishCurrentWorkout());
   };
 
-  const handleClearWorkout = () => {
+  const exitWorkout = () => {
     setSelectedProgramExerciseId(null);
     setEditingSetId(null);
     setCompletedSummary(null);
@@ -677,6 +677,71 @@ export default function StartWorkoutScreen() {
     setWeight('');
     setPowerQuality(null);
     dispatch(clearCurrentWorkout());
+    router.replace('/' as Href);
+  };
+
+  const handleFinishWorkout = () => {
+    if (!activeSession) {
+      return;
+    }
+
+    if (totalSets === 0) {
+      showDialog({
+        title: 'Exit empty workout?',
+        message:
+          "No sets have been logged. Exiting will discard this workout and it won't appear in History.",
+        buttons: [
+          { text: 'Continue Workout', style: 'cancel' },
+          { text: 'Exit Workout', style: 'destructive', onPress: exitWorkout },
+        ],
+      });
+      return;
+    }
+
+    const unloggedExerciseNames = plannedExercises
+      .filter(
+        (plannedExercise) =>
+          getLoggedSetCountForPlannedExercise(
+            plannedExercise.programExercise.id,
+            plannedExercise.programExercise.exerciseId
+          ) === 0
+      )
+      .map((plannedExercise) => plannedExercise.exerciseName);
+
+    if (unloggedExerciseNames.length > 0) {
+      showDialog({
+        title: 'Finish with unlogged exercises?',
+        message: `No sets were logged for: ${unloggedExerciseNames.join(
+          ', '
+        )}. These exercises won't be included in the workout history.`,
+        buttons: [
+          { text: 'Continue Workout', style: 'cancel' },
+          { text: 'Finish Anyway', onPress: completeWorkout },
+        ],
+      });
+      return;
+    }
+
+    showDialog({
+      title: 'Finish workout?',
+      message: 'Are you sure you want to finish this workout?',
+      buttons: [
+        { text: 'Continue Workout', style: 'cancel' },
+        { text: 'Finish Workout', onPress: completeWorkout },
+      ],
+    });
+  };
+
+  const handleExitWorkout = () => {
+    showDialog({
+      title: 'Exit workout?',
+      message:
+        "All progress from this workout will be discarded and won't appear in History. Are you sure you want to leave?",
+      buttons: [
+        { text: 'Continue Workout', style: 'cancel' },
+        { text: 'Exit Workout', style: 'destructive', onPress: exitWorkout },
+      ],
+    });
   };
 
   if (completedSummary) {
@@ -895,7 +960,8 @@ export default function StartWorkoutScreen() {
             )}
           </View>
 
-          <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+          {!isFreestyle || selectedPlannedExercise || isEditingSet ? (
+            <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
             <View className="flex-row items-start justify-between gap-3">
               <View className="flex-1 gap-1">
                 <ThemedText type="label">{logCardLabel}</ThemedText>
@@ -1016,13 +1082,14 @@ export default function StartWorkoutScreen() {
               </View>
             ) : null}
 
-            <AppButton
-              title={isEditingSet ? 'Save Changes' : 'Log Set'}
-              icon="check"
-              disabled={!canSubmitSet}
-              onPress={handleSubmitSet}
-            />
-          </View>
+              <AppButton
+                title={isEditingSet ? 'Save Changes' : 'Log Set'}
+                icon="check"
+                disabled={!canSubmitSet}
+                onPress={handleSubmitSet}
+              />
+            </View>
+          ) : null}
 
           <View className="gap-3">
             <ThemedText type="label">Logged Sets</ThemedText>
@@ -1091,10 +1158,10 @@ export default function StartWorkoutScreen() {
               onPress={handleFinishWorkout}
             />
             <AppButton
-              title="Clear Workout"
+              title="Exit Workout"
               icon="trash-2"
               variant="ghost"
-              onPress={handleClearWorkout}
+              onPress={handleExitWorkout}
             />
           </View>
         </ScrollView>
