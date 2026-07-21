@@ -26,6 +26,7 @@ import type {
   RepeatWorkoutSessionInput,
   ReorderProgramExercisesInput,
   ReorderWorkoutDaysInput,
+  SetExerciseHiddenInput,
   StartWorkoutSessionInput,
   UpdateExerciseInput,
   UpdateProfileInput,
@@ -611,6 +612,8 @@ export const workoutSlice = createSlice({
         programExerciseId: action.payload.programExerciseId,
         setNumber: matchingSetCount + 1,
         weight: action.payload.weight,
+        bodyweightKg: action.payload.bodyweightKg,
+        addedWeight: action.payload.addedWeight,
         unit: exercise.defaultUnit,
         powerQuality: action.payload.powerQuality,
         completedAt: new Date().toISOString(),
@@ -646,6 +649,8 @@ export const workoutSlice = createSlice({
         delete set.durationSeconds;
       }
       set.weight = action.payload.weight;
+      set.bodyweightKg = action.payload.bodyweightKg;
+      set.addedWeight = action.payload.addedWeight;
       set.powerQuality = action.payload.powerQuality;
     },
     deleteSet(state, action: PayloadAction<DeleteSetInput>) {
@@ -699,10 +704,27 @@ export const workoutSlice = createSlice({
       const now = new Date().toISOString();
       const exerciseId = createId('exercise');
 
+      const primaryMuscleGroups = action.payload.primaryMuscleGroups ?? action.payload.muscleGroups ?? [];
+      const secondaryMuscleGroups = action.payload.secondaryMuscleGroups ?? [];
+
       state.exercises[exerciseId] = {
         id: exerciseId,
         name: action.payload.name.trim(),
-        muscleGroups: action.payload.muscleGroups,
+        muscleGroups: [...primaryMuscleGroups, ...secondaryMuscleGroups],
+        muscleContributions: [
+          ...primaryMuscleGroups.map((muscleGroup) => ({
+            muscleGroup,
+            role: 'primary' as const,
+            coefficient: 1,
+          })),
+          ...secondaryMuscleGroups.map((muscleGroup) => ({
+            muscleGroup,
+            role: 'secondary' as const,
+            coefficient: 0.5,
+          })),
+        ],
+        source: 'custom',
+        loadMode: action.payload.defaultUnit === 'bodyweight' ? 'bodyweight' : 'external',
         defaultUnit: action.payload.defaultUnit,
         trainingGoal: action.payload.trainingGoal,
         trackingMode: action.payload.trackingMode,
@@ -718,8 +740,27 @@ export const workoutSlice = createSlice({
         return;
       }
 
+      if (exercise.source === 'built_in') {
+        return;
+      }
+
+      const primaryMuscleGroups = action.payload.primaryMuscleGroups ?? action.payload.muscleGroups ?? [];
+      const secondaryMuscleGroups = action.payload.secondaryMuscleGroups ?? [];
+
       exercise.name = action.payload.name.trim();
-      exercise.muscleGroups = action.payload.muscleGroups;
+      exercise.muscleGroups = [...primaryMuscleGroups, ...secondaryMuscleGroups];
+      exercise.muscleContributions = [
+        ...primaryMuscleGroups.map((muscleGroup) => ({
+          muscleGroup,
+          role: 'primary' as const,
+          coefficient: 1,
+        })),
+        ...secondaryMuscleGroups.map((muscleGroup) => ({
+          muscleGroup,
+          role: 'secondary' as const,
+          coefficient: 0.5,
+        })),
+      ];
       exercise.defaultUnit = action.payload.defaultUnit;
       exercise.trainingGoal = action.payload.trainingGoal;
       exercise.trackingMode = action.payload.trackingMode;
@@ -729,6 +770,11 @@ export const workoutSlice = createSlice({
       const { exerciseId } = action.payload;
 
       if (!state.exercises[exerciseId]) {
+        return;
+      }
+
+      if (state.exercises[exerciseId].source === 'built_in') {
+        state.exercises[exerciseId].isHidden = true;
         return;
       }
 
@@ -782,6 +828,13 @@ export const workoutSlice = createSlice({
 
         renumberProgramExercises(state, dayId);
       });
+    },
+    setExerciseHidden(state, action: PayloadAction<SetExerciseHiddenInput>) {
+      const exercise = state.exercises[action.payload.exerciseId];
+
+      if (exercise?.source === 'built_in') {
+        exercise.isHidden = action.payload.isHidden;
+      }
     },
     clearLastCreatedExercise(state) {
       state.lastCreatedExerciseId = null;
@@ -904,6 +957,7 @@ export const {
   reorderProgramExercises,
   reorderWorkoutDays,
   resetAnalytics,
+  setExerciseHidden,
   restoreExerciseToAnalytics,
   restoreWorkoutState,
   startFreestyleWorkoutSession,

@@ -28,15 +28,25 @@ export const categoryLabels: Record<TrainingGoal, string> = {
 
 export const muscleLabels: Record<MuscleGroup, string> = {
   chest: 'Chest',
-  back: 'Back',
-  shoulders: 'Shoulders',
+  lats: 'Lats',
+  upper_back: 'Upper Back',
+  traps: 'Traps',
+  front_delts: 'Front Delts',
+  side_delts: 'Side Delts',
+  rear_delts: 'Rear Delts',
+  rotator_cuff: 'Rotator Cuff',
   biceps: 'Biceps',
   triceps: 'Triceps',
+  forearms: 'Forearms',
   quads: 'Quads',
   hamstrings: 'Hamstrings',
   glutes: 'Glutes',
-  core: 'Core',
-  full_body: 'Full Body',
+  calves: 'Calves',
+  adductors: 'Adductors',
+  hip_flexors: 'Hip Flexors',
+  abs: 'Abs',
+  obliques: 'Obliques',
+  lower_back: 'Lower Back',
 };
 
 type ExercisePickerProps = {

@@ -1,6 +1,9 @@
 import type { ProgramExercise, WorkoutProgram, WorkoutSession, WorkoutSet, WorkoutState } from '@/types/workout';
 
-export type WorkoutSetSummaryItem = Pick<WorkoutSet, 'durationSeconds' | 'reps' | 'unit' | 'weight'>;
+export type WorkoutSetSummaryItem = Pick<
+  WorkoutSet,
+  'addedWeight' | 'bodyweightKg' | 'durationSeconds' | 'reps' | 'unit' | 'weight'
+>;
 
 export const getSessionStartedAtTime = (session: WorkoutSession) => new Date(session.startedAt).getTime();
 
@@ -46,6 +49,14 @@ export const getDateRangeLabel = (startDate: Date, endDate: Date) =>
 export const formatWeight = (weight: number, unit: WorkoutSet['unit']) =>
   unit === 'bodyweight' ? 'BW' : `${weight}${unit}`;
 
+const formatSetWeight = (set: WorkoutSetSummaryItem) => {
+  if (set.unit !== 'bodyweight') {
+    return formatWeight(set.weight, set.unit);
+  }
+
+  return (set.addedWeight ?? 0) > 0 ? `BW + ${set.addedWeight}kg` : 'BW';
+};
+
 export const getTrackingMode = (programExercise: ProgramExercise) =>
   programExercise.trackingMode ?? 'reps';
 
@@ -79,7 +90,7 @@ export const getEstimatedOneRepMax = (set: WorkoutSetSummaryItem) =>
   set.weight * (1 + (set.reps ?? 0) / 30);
 
 export const formatWorkoutSet = (set: WorkoutSetSummaryItem) =>
-  `${formatWeight(set.weight, set.unit)} x ${getSetWorkLabel(set)}`;
+  `${formatSetWeight(set)} x ${getSetWorkLabel(set)}`;
 
 export const formatWorkoutSetsSummary = (sets: WorkoutSetSummaryItem[]) => {
   if (sets.length === 0) {
@@ -88,11 +99,15 @@ export const formatWorkoutSetsSummary = (sets: WorkoutSetSummaryItem[]) => {
 
   const firstSet = sets[0];
   const sameWeightAndUnit = sets.every(
-    (set) => set.weight === firstSet.weight && set.unit === firstSet.unit
+    (set) =>
+      set.weight === firstSet.weight &&
+      set.unit === firstSet.unit &&
+      set.bodyweightKg === firstSet.bodyweightKg &&
+      set.addedWeight === firstSet.addedWeight
   );
 
   if (sameWeightAndUnit) {
-    return `${formatWeight(firstSet.weight, firstSet.unit)} x ${sets
+    return `${formatSetWeight(firstSet)} x ${sets
       .map(getSetWorkLabel)
       .join(', ')}`;
   }

@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -10,7 +10,11 @@ import { AppTextInput } from '@/components/ui/app-text-input';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
-import { createExercise, updateExercise } from '@/features/workouts/workout-slice';
+import {
+  createExercise,
+  setExerciseHidden,
+  updateExercise,
+} from '@/features/workouts/workout-slice';
 import { selectExerciseById } from '@/features/workouts/workout-selectors';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import type {
@@ -24,15 +28,25 @@ const cardStyle = { borderCurve: 'continuous' } as const;
 
 const muscleOptions: { label: string; value: MuscleGroup }[] = [
   { label: 'Chest', value: 'chest' },
-  { label: 'Back', value: 'back' },
-  { label: 'Shoulders', value: 'shoulders' },
+  { label: 'Lats', value: 'lats' },
+  { label: 'Upper Back', value: 'upper_back' },
+  { label: 'Traps', value: 'traps' },
+  { label: 'Front Delts', value: 'front_delts' },
+  { label: 'Side Delts', value: 'side_delts' },
+  { label: 'Rear Delts', value: 'rear_delts' },
+  { label: 'Rotator Cuff', value: 'rotator_cuff' },
   { label: 'Biceps', value: 'biceps' },
   { label: 'Triceps', value: 'triceps' },
+  { label: 'Forearms', value: 'forearms' },
   { label: 'Quads', value: 'quads' },
   { label: 'Hamstrings', value: 'hamstrings' },
   { label: 'Glutes', value: 'glutes' },
-  { label: 'Core', value: 'core' },
-  { label: 'Full Body', value: 'full_body' },
+  { label: 'Calves', value: 'calves' },
+  { label: 'Adductors', value: 'adductors' },
+  { label: 'Hip Flexors', value: 'hip_flexors' },
+  { label: 'Abs', value: 'abs' },
+  { label: 'Obliques', value: 'obliques' },
+  { label: 'Lower Back', value: 'lower_back' },
 ];
 
 const unitOptions: { label: string; value: WeightUnit }[] = [
@@ -81,10 +95,29 @@ export default function CreateExerciseScreen() {
   );
 
   const [name, setName] = useState(existing?.name ?? '');
-  const [muscleGroups, setMuscleGroups] = useState<MuscleGroup[]>(existing?.muscleGroups ?? []);
+  const initialPrimaryMuscles =
+    existing?.muscleContributions
+      ?.filter((item) => item.role === 'primary')
+      .map((item) => item.muscleGroup) ?? existing?.muscleGroups?.slice(0, 1) ?? [];
+  const initialSecondaryMuscles =
+    existing?.muscleContributions
+      ?.filter((item) => item.role === 'secondary')
+      .map((item) => item.muscleGroup) ?? existing?.muscleGroups?.slice(1) ?? [];
+  const [primaryMuscleGroups, setPrimaryMuscleGroups] =
+    useState<MuscleGroup[]>(initialPrimaryMuscles);
+  const [secondaryMuscleGroups, setSecondaryMuscleGroups] =
+    useState<MuscleGroup[]>(initialSecondaryMuscles);
 
-  const toggleMuscleGroup = (value: MuscleGroup) => {
-    setMuscleGroups((current) =>
+  const togglePrimaryMuscle = (value: MuscleGroup) => {
+    setSecondaryMuscleGroups((current) => current.filter((group) => group !== value));
+    setPrimaryMuscleGroups((current) =>
+      current.includes(value) ? current.filter((group) => group !== value) : [...current, value]
+    );
+  };
+
+  const toggleSecondaryMuscle = (value: MuscleGroup) => {
+    setPrimaryMuscleGroups((current) => current.filter((group) => group !== value));
+    setSecondaryMuscleGroups((current) =>
       current.includes(value) ? current.filter((group) => group !== value) : [...current, value]
     );
   };
@@ -99,16 +132,14 @@ export default function CreateExerciseScreen() {
   const canSave = name.trim().length > 0;
 
   // Snapshot of the saved exercise (or create-mode defaults) to diff against.
-  const initial = useMemo(
-    () => ({
-      name: existing?.name ?? '',
-      muscleGroups: existing?.muscleGroups ?? [],
-      unit: existing?.defaultUnit ?? ('kg' as WeightUnit),
-      trackingMode: existing?.trackingMode ?? ('reps' as ExerciseTrackingMode),
-      trainingGoal: existing?.trainingGoal ?? ('strength' as TrainingGoal),
-    }),
-    [existing]
-  );
+  const initial = {
+    name: existing?.name ?? '',
+    primaryMuscleGroups: initialPrimaryMuscles,
+    secondaryMuscleGroups: initialSecondaryMuscles,
+    unit: existing?.defaultUnit ?? ('kg' as WeightUnit),
+    trackingMode: existing?.trackingMode ?? ('reps' as ExerciseTrackingMode),
+    trainingGoal: existing?.trainingGoal ?? ('strength' as TrainingGoal),
+  };
 
   const sameMuscleGroups = (a: MuscleGroup[], b: MuscleGroup[]) =>
     a.length === b.length && a.every((group) => b.includes(group));
@@ -118,10 +149,19 @@ export default function CreateExerciseScreen() {
     unit !== initial.unit ||
     trackingMode !== initial.trackingMode ||
     trainingGoal !== initial.trainingGoal ||
-    !sameMuscleGroups(muscleGroups, initial.muscleGroups);
+    !sameMuscleGroups(primaryMuscleGroups, initial.primaryMuscleGroups) ||
+    !sameMuscleGroups(secondaryMuscleGroups, initial.secondaryMuscleGroups);
 
   const persist = () => {
-    const payload = { name, muscleGroups, defaultUnit: unit, trainingGoal, trackingMode };
+    const payload = {
+      name,
+      muscleGroups: [...primaryMuscleGroups, ...secondaryMuscleGroups],
+      primaryMuscleGroups,
+      secondaryMuscleGroups,
+      defaultUnit: unit,
+      trainingGoal,
+      trackingMode,
+    };
 
     if (existing) {
       dispatch(updateExercise({ exerciseId: existing.id, ...payload }));
@@ -194,6 +234,55 @@ export default function CreateExerciseScreen() {
     return unsubscribe;
   }, [navigation, showDialog]);
 
+  if (existing?.source === 'built_in') {
+    const totalContribution = (existing.muscleContributions ?? []).reduce(
+      (total, item) => total + item.coefficient,
+      0
+    );
+
+    return (
+      <ThemedView className="flex-1">
+        <Stack.Screen options={{ title: existing.name }} />
+        <ScrollView contentContainerClassName="gap-7 px-5 py-8">
+          <View className="gap-2">
+            <ThemedText type="title">{existing.name}</ThemedText>
+            <ThemedText className="opacity-60">
+              Built-in exercise · {existing.loadMode === 'bodyweight_plus_added' ? 'Bodyweight + added load' : existing.defaultUnit}
+            </ThemedText>
+          </View>
+
+          <View className="gap-3">
+            <ThemedText type="label">Estimated muscle contribution</ThemedText>
+            {(existing.muscleContributions ?? []).map((item) => (
+              <View key={item.muscleGroup} className="flex-row justify-between rounded-10 bg-surface p-4">
+                <ThemedText type="defaultSemiBold">
+                  {muscleOptions.find((option) => option.value === item.muscleGroup)?.label}
+                </ThemedText>
+                <ThemedText className="opacity-60">
+                  {totalContribution > 0
+                    ? `${Math.round((item.coefficient / totalContribution) * 100)}% · ${item.role}`
+                    : item.role}
+                </ThemedText>
+              </View>
+            ))}
+            <ThemedText className="text-[13px] leading-5 opacity-60">
+              Estimates describe relative training contribution and vary with technique, load, and range of motion.
+            </ThemedText>
+          </View>
+
+          <AppButton
+            title="Hide Exercise"
+            variant="ghost"
+            onPress={() => {
+              dispatch(setExerciseHidden({ exerciseId: existing.id, isHidden: true }));
+              router.back();
+            }}
+          />
+        </ScrollView>
+      </ThemedView>
+    );
+  }
+
   return (
     <ThemedView className="flex-1">
       <Stack.Screen
@@ -223,15 +312,30 @@ export default function CreateExerciseScreen() {
           </View>
 
           <View className="gap-2">
-            <ThemedText type="label">Muscle groups</ThemedText>
+            <ThemedText type="label">Primary muscles</ThemedText>
             <View className="flex-row flex-wrap gap-2">
               {muscleOptions.map((option) => (
                 <AppButton
                   key={option.value}
                   title={option.label}
-                  variant={muscleGroups.includes(option.value) ? 'primary' : 'secondary'}
+                  variant={primaryMuscleGroups.includes(option.value) ? 'primary' : 'secondary'}
                   className="min-h-10 px-3 py-2"
-                  onPress={() => toggleMuscleGroup(option.value)}
+                  onPress={() => togglePrimaryMuscle(option.value)}
+                />
+              ))}
+            </View>
+          </View>
+
+          <View className="gap-2">
+            <ThemedText type="label">Secondary muscles</ThemedText>
+            <View className="flex-row flex-wrap gap-2">
+              {muscleOptions.map((option) => (
+                <AppButton
+                  key={option.value}
+                  title={option.label}
+                  variant={secondaryMuscleGroups.includes(option.value) ? 'primary' : 'secondary'}
+                  className="min-h-10 px-3 py-2"
+                  onPress={() => toggleSecondaryMuscle(option.value)}
                 />
               ))}
             </View>

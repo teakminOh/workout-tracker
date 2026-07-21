@@ -32,6 +32,9 @@ import type { IconName } from '@/components/ui/icon';
 import type { RootState } from '@/store';
 import type {
   ExerciseTrackingMode,
+  ExerciseLoadMode,
+  ExerciseSource,
+  MuscleContribution,
   MuscleGroup,
   ProgramExercise,
   StandardLiftKey,
@@ -108,6 +111,8 @@ export type SuggestedWorkoutSet = {
   reps?: number;
   durationSeconds?: number;
   weight: number;
+  bodyweightKg?: number;
+  addedWeight?: number;
   unit: WorkoutSet['unit'];
 };
 
@@ -139,6 +144,9 @@ export type ExerciseLibraryItem = {
   id: string;
   name: string;
   muscleGroups?: MuscleGroup[];
+  muscleContributions?: MuscleContribution[];
+  source?: ExerciseSource;
+  loadMode?: ExerciseLoadMode;
   defaultUnit: WeightUnit;
   trainingGoal: TrainingGoal;
   trackingMode: ExerciseTrackingMode;
@@ -204,16 +212,26 @@ const minimumWeeklyWorkingSets = 10;
 const maximumWeeklyWorkingSets = 20;
 
 const muscleGroupLabels: Record<MuscleGroup, string> = {
-  back: 'Back',
-  biceps: 'Biceps',
   chest: 'Chest',
-  core: 'Core',
-  full_body: 'Full body',
-  glutes: 'Glutes',
-  hamstrings: 'Hamstrings',
-  quads: 'Quads',
-  shoulders: 'Shoulders',
+  lats: 'Lats',
+  upper_back: 'Upper Back',
+  traps: 'Traps',
+  front_delts: 'Front Delts',
+  side_delts: 'Side Delts',
+  rear_delts: 'Rear Delts',
+  rotator_cuff: 'Rotator Cuff',
+  biceps: 'Biceps',
   triceps: 'Triceps',
+  forearms: 'Forearms',
+  quads: 'Quads',
+  hamstrings: 'Hamstrings',
+  glutes: 'Glutes',
+  calves: 'Calves',
+  adductors: 'Adductors',
+  hip_flexors: 'Hip Flexors',
+  abs: 'Abs',
+  obliques: 'Obliques',
+  lower_back: 'Lower Back',
 };
 
 const selectExercises = (state: RootState) => state.workout.exercises;
@@ -223,6 +241,17 @@ const selectProgramExercises = (state: RootState) => state.workout.programExerci
 const selectWorkoutSessions = (state: RootState) => state.workout.workoutSessions;
 const selectWorkoutSetsById = (state: RootState) => state.workout.workoutSets;
 const selectProgressionRules = (state: RootState) => state.workout.progressionRules;
+
+const getExerciseMuscleContributions = (
+  exercise: WorkoutState['exercises'][string] | undefined
+): MuscleContribution[] =>
+  exercise?.muscleContributions ??
+  exercise?.muscleGroups?.map((muscleGroup) => ({
+    muscleGroup,
+    role: 'primary' as const,
+    coefficient: 1,
+  })) ??
+  [];
 const selectActiveWorkoutSessionId = (state: RootState) => state.workout.activeWorkoutSessionId;
 
 /**
@@ -999,13 +1028,16 @@ const countSetsForMuscleGroup = (
   sessions.reduce(
     (total, session) =>
       total +
-      getSessionSets(session, workoutSets).filter(
-        (set) =>
-          Boolean(exercises[set.exerciseId]?.muscleGroups?.includes(muscleGroup)) &&
-          (set.programExerciseId
-            ? programExercises[set.programExerciseId]?.trainingGoal === 'hypertrophy'
-            : false)
-      ).length,
+      getSessionSets(session, workoutSets).reduce((sessionTotal, set) => {
+        const isHypertrophySet = set.programExerciseId
+          ? programExercises[set.programExerciseId]?.trainingGoal === 'hypertrophy'
+          : false;
+        const contribution = getExerciseMuscleContributions(exercises[set.exerciseId]).find(
+          (item) => item.muscleGroup === muscleGroup
+        );
+
+        return sessionTotal + (isHypertrophySet ? contribution?.coefficient ?? 0 : 0);
+      }, 0),
     0
   );
 
@@ -1169,6 +1201,8 @@ const createFreestyleProgramExercise = (
 const getFreestyleSuggestedSets = (sets: WorkoutSet[]): SuggestedWorkoutSet[] =>
   sets.map((set) => ({
     weight: set.weight,
+    bodyweightKg: set.bodyweightKg,
+    addedWeight: set.addedWeight,
     unit: set.unit,
     ...(set.durationSeconds !== undefined
       ? { durationSeconds: set.durationSeconds }
@@ -1655,26 +1689,63 @@ const getSetMetrics = (set: WorkoutSet): Record<PersonalRecordKind, number> => (
 
 const recordKinds: PersonalRecordKind[] = ['weight', 'e1RM', 'volume', 'reps'];
 
-export const selectExerciseLibrary = createSelector([selectExercises], (exercises) => {
-  const items = Object.values(exercises)
-    .filter((exercise) => !exercise.isArchived)
-    .map(
-      (exercise): ExerciseLibraryItem => ({
-        id: exercise.id,
-        name: exercise.name,
-        muscleGroups: exercise.muscleGroups,
-        defaultUnit: exercise.defaultUnit,
-        trainingGoal: exercise.trainingGoal ?? 'strength',
-        trackingMode: exercise.trackingMode ?? 'reps',
-      })
-    )
-    .sort((a, b) => a.name.localeCompare(b.name));
+export const selectExerciseLibrary = createSelector(
+  [selectExercises, selectAllCompletedSessions, selectWorkoutSetsById],
+  (exercises, completedSessions, workoutSets) => {
+    const usage = new Map<string, { count: number; lastUsedAt: number }>();
 
-  return items.length > 0 ? items : emptyExerciseLibrary;
-});
+    completedSessions.forEach((session) => {
+      const usedExerciseIds = new Set(
+        getSessionSets(session, workoutSets).map((set) => set.exerciseId)
+      );
+      const usedAt = getSessionStartedAtTime(session);
+
+      usedExerciseIds.forEach((exerciseId) => {
+        const current = usage.get(exerciseId) ?? { count: 0, lastUsedAt: 0 };
+        usage.set(exerciseId, {
+          count: current.count + 1,
+          lastUsedAt: Math.max(current.lastUsedAt, usedAt),
+        });
+      });
+    });
+
+    const items = Object.values(exercises)
+      .filter((exercise) => !exercise.isArchived && !exercise.isHidden)
+      .map(
+        (exercise): ExerciseLibraryItem => ({
+          id: exercise.id,
+          name: exercise.name,
+          muscleGroups: exercise.muscleGroups,
+          muscleContributions: exercise.muscleContributions,
+          source: exercise.source,
+          loadMode: exercise.loadMode,
+          defaultUnit: exercise.defaultUnit,
+          trainingGoal: exercise.trainingGoal ?? 'strength',
+          trackingMode: exercise.trackingMode ?? 'reps',
+        })
+      )
+      .sort((a, b) => {
+        const aUsage = usage.get(a.id) ?? { count: 0, lastUsedAt: 0 };
+        const bUsage = usage.get(b.id) ?? { count: 0, lastUsedAt: 0 };
+        return (
+          bUsage.count - aUsage.count ||
+          bUsage.lastUsedAt - aUsage.lastUsedAt ||
+          a.name.localeCompare(b.name)
+        );
+      });
+
+    return items.length > 0 ? items : emptyExerciseLibrary;
+  }
+);
 
 export const selectExerciseById = (state: RootState, exerciseId: string) =>
   state.workout.exercises[exerciseId] ?? null;
+
+export const selectHiddenBuiltInExercises = createSelector([selectExercises], (exercises) =>
+  Object.values(exercises)
+    .filter((exercise) => exercise.source === 'built_in' && exercise.isHidden)
+    .sort((a, b) => a.name.localeCompare(b.name))
+);
 
 export const selectLastCreatedExerciseId = (state: RootState) =>
   state.workout.lastCreatedExerciseId ?? null;
@@ -1934,15 +2005,25 @@ export type SessionDetail = {
 
 const MUSCLE_GROUP_LABELS: Record<MuscleGroup, string> = {
   chest: 'Chest',
-  back: 'Back',
-  shoulders: 'Shoulders',
+  lats: 'Lats',
+  upper_back: 'Upper Back',
+  traps: 'Traps',
+  front_delts: 'Front Delts',
+  side_delts: 'Side Delts',
+  rear_delts: 'Rear Delts',
+  rotator_cuff: 'Rotator Cuff',
   biceps: 'Biceps',
   triceps: 'Triceps',
+  forearms: 'Forearms',
   quads: 'Quads',
   hamstrings: 'Hamstrings',
   glutes: 'Glutes',
-  core: 'Core',
-  full_body: 'Full body',
+  calves: 'Calves',
+  adductors: 'Adductors',
+  hip_flexors: 'Hip Flexors',
+  abs: 'Abs',
+  obliques: 'Obliques',
+  lower_back: 'Lower Back',
 };
 
 const TRAINING_FOCUS_LABELS: Record<TrainingFocusKind, string> = {
@@ -1973,18 +2054,17 @@ const getMuscleGroupBreakdown = (
   const totals = new Map<MuscleGroup, { sets: number; volume: number }>();
 
   sets.forEach((set) => {
-    const setMuscleGroups = exercises[set.exerciseId]?.muscleGroups;
+    const contributions = getExerciseMuscleContributions(exercises[set.exerciseId]);
 
-    if (!setMuscleGroups || setMuscleGroups.length === 0) {
+    if (contributions.length === 0) {
       return;
     }
 
-    // Credit the set to every muscle group the exercise targets.
-    setMuscleGroups.forEach((muscleGroup) => {
+    contributions.forEach(({ muscleGroup, coefficient }) => {
       const entry = totals.get(muscleGroup) ?? { sets: 0, volume: 0 };
 
-      entry.sets += 1;
-      entry.volume += getSetVolume(set);
+      entry.sets += coefficient;
+      entry.volume += getSetVolume(set) * coefficient;
       totals.set(muscleGroup, entry);
     });
   });
@@ -1993,7 +2073,7 @@ const getMuscleGroupBreakdown = (
     .map(([muscleGroup, entry]) => ({
       muscleGroup,
       label: MUSCLE_GROUP_LABELS[muscleGroup],
-      sets: entry.sets,
+      sets: Number(entry.sets.toFixed(1)),
       volume: Math.round(entry.volume),
     }))
     .sort((a, b) => b.sets - a.sets || b.volume - a.volume);

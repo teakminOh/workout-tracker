@@ -9,8 +9,11 @@ import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { categoryLabels, muscleLabels } from '@/components/workout/exercise-picker';
 import { Palette } from '@/constants/theme';
-import { selectExerciseLibrary } from '@/features/workouts/workout-selectors';
-import { deleteExercise } from '@/features/workouts/workout-slice';
+import {
+  selectExerciseLibrary,
+  selectHiddenBuiltInExercises,
+} from '@/features/workouts/workout-selectors';
+import { deleteExercise, setExerciseHidden } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 const cardStyle = { borderCurve: 'continuous' } as const;
@@ -20,16 +23,18 @@ export default function ExercisesScreen() {
   const dispatch = useAppDispatch();
   const showDialog = useAppDialog();
   const library = useAppSelector(selectExerciseLibrary);
+  const hiddenBuiltIns = useAppSelector(selectHiddenBuiltInExercises);
 
-  const confirmDelete = (exerciseId: string, name: string) => {
+  const confirmRemove = (exerciseId: string, name: string, isBuiltIn: boolean) => {
     showDialog({
-      title: `Delete ${name}?`,
-      message:
-        'This permanently removes it from your library, any programs using it, and all logged history and analytics. This can’t be undone.',
+      title: `${isBuiltIn ? 'Hide' : 'Delete'} ${name}?`,
+      message: isBuiltIn
+        ? 'This removes it from exercise pickers. Existing programs and workout history are kept, and you can restore it later.'
+        : 'This permanently removes it from your library, any programs using it, and all logged history and analytics. This can’t be undone.',
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete',
+          text: isBuiltIn ? 'Hide' : 'Delete',
           style: 'destructive',
           onPress: () => dispatch(deleteExercise({ exerciseId })),
         },
@@ -68,8 +73,8 @@ export default function ExercisesScreen() {
                   </ThemedText>
                 </PressableScale>
                 <IconButton
-                  name="edit-2"
-                  accessibilityLabel={`Edit ${exercise.name}`}
+                  name={exercise.source === 'built_in' ? 'info' : 'edit-2'}
+                  accessibilityLabel={`${exercise.source === 'built_in' ? 'View' : 'Edit'} ${exercise.name}`}
                   size={16}
                   onPress={() =>
                     router.push({
@@ -80,10 +85,16 @@ export default function ExercisesScreen() {
                 />
                 <IconButton
                   name="trash-2"
-                  accessibilityLabel={`Delete ${exercise.name}`}
+                  accessibilityLabel={`${exercise.source === 'built_in' ? 'Hide' : 'Delete'} ${exercise.name}`}
                   size={16}
                   color={Palette.danger}
-                  onPress={() => confirmDelete(exercise.id, exercise.name)}
+                  onPress={() =>
+                    confirmRemove(
+                      exercise.id,
+                      exercise.name,
+                      exercise.source === 'built_in'
+                    )
+                  }
                 />
               </View>
             ))
@@ -95,6 +106,30 @@ export default function ExercisesScreen() {
             </View>
           )}
         </View>
+
+        {hiddenBuiltIns.length > 0 ? (
+          <View className="gap-3">
+            <ThemedText type="label">Hidden exercises</ThemedText>
+            {hiddenBuiltIns.map((exercise) => (
+              <View
+                key={exercise.id}
+                style={cardStyle}
+                className="flex-row items-center justify-between gap-3 rounded-10 bg-surface p-4">
+                <ThemedText type="defaultSemiBold" className="flex-1">
+                  {exercise.name}
+                </ThemedText>
+                <AppButton
+                  title="Restore"
+                  variant="secondary"
+                  className="min-h-10 px-3 py-2"
+                  onPress={() =>
+                    dispatch(setExerciseHidden({ exerciseId: exercise.id, isHidden: false }))
+                  }
+                />
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         <AppButton
           title="Create new exercise"

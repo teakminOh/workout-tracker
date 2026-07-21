@@ -148,8 +148,15 @@ const getSetWorkLabel = (set: WorkoutSet) =>
 const getSetTotalLabel = (set: WorkoutSet) =>
   set.durationSeconds !== undefined ? `${set.durationSeconds}s` : `${(set.reps ?? 0) * set.weight}`;
 
-const formatSetWeight = (weight: number, unit: WeightUnit) =>
-  unit === 'bodyweight' ? 'BW' : `${weight} ${unit}`;
+const formatSetWeight = (set: WorkoutSet) => {
+  if (set.unit !== 'bodyweight') {
+    return `${set.weight} ${set.unit}`;
+  }
+
+  return (set.addedWeight ?? 0) > 0
+    ? `BW + ${set.addedWeight} kg`
+    : `BW${set.bodyweightKg ? ` (${set.bodyweightKg} kg)` : ''}`;
+};
 
 type CompletedWorkoutSummary = {
   name: string;
@@ -273,6 +280,7 @@ export default function StartWorkoutScreen() {
   const [completedSummary, setCompletedSummary] = useState<CompletedWorkoutSummary | null>(null);
   const [reps, setReps] = useState('');
   const [weight, setWeight] = useState('');
+  const [addedWeight, setAddedWeight] = useState('0');
   const [powerQuality, setPowerQuality] = useState<PowerQuality | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
 
@@ -292,7 +300,8 @@ export default function StartWorkoutScreen() {
     (
       programExerciseId: string,
       loggedSetCountOverride?: number,
-      bodyweightOverride?: number
+      bodyweightOverride?: number,
+      addedWeightOverride?: number
     ) => {
       const plannedExercise = plannedExercises.find(
         (exercise) => exercise.programExercise.id === programExerciseId
@@ -334,6 +343,9 @@ export default function StartWorkoutScreen() {
             : suggestedSet
               ? formatNumberInputValue(suggestedSet.weight)
               : plannedExercise?.programExercise.targetWeight?.toString() ?? '0',
+        addedWeightValue: formatNumberInputValue(
+          addedWeightOverride ?? suggestedSet?.addedWeight ?? 0
+        ),
       };
     },
     [
@@ -348,16 +360,19 @@ export default function StartWorkoutScreen() {
     (
       programExerciseId: string,
       loggedSetCountOverride?: number,
-      bodyweightOverride?: number
+      bodyweightOverride?: number,
+      addedWeightOverride?: number
     ) => {
-      const { repsValue, weightValue } = getDraftSetValues(
+      const { repsValue, weightValue, addedWeightValue } = getDraftSetValues(
         programExerciseId,
         loggedSetCountOverride,
-        bodyweightOverride
+        bodyweightOverride,
+        addedWeightOverride
       );
 
       setReps(repsValue);
       setWeight(weightValue);
+      setAddedWeight(addedWeightValue);
     },
     [getDraftSetValues]
   );
@@ -446,10 +461,17 @@ export default function StartWorkoutScreen() {
 
   const parsedWorkAmount = parseWorkoutNumberInput(reps);
   const parsedWeight = parseWorkoutNumberInput(weight);
+  const parsedAddedWeight = parseWorkoutNumberInput(addedWeight);
   const selectedWeightUnit = isEditingSet
     ? editingSet.unit
     : (selectedPlannedExercise?.unit as WeightUnit | undefined);
   const isBodyweightSet = selectedWeightUnit === 'bodyweight';
+  const selectedExercise = isEditingSet
+    ? exercisesById[editingSet.exerciseId]
+    : selectedPlannedExercise
+      ? exercisesById[selectedPlannedExercise.programExercise.exerciseId]
+      : undefined;
+  const isAdaptiveBodyweightSet = selectedExercise?.loadMode === 'bodyweight_plus_added';
   const canSubmitSet =
     activeSession !== null &&
     (isEditingSet || selectedPlannedExercise !== null) &&
@@ -457,6 +479,8 @@ export default function StartWorkoutScreen() {
     parsedWorkAmount > 0 &&
     Number.isFinite(parsedWeight) &&
     (isBodyweightSet ? parsedWeight > 0 : parsedWeight >= 0) &&
+    (!isAdaptiveBodyweightSet ||
+      (Number.isFinite(parsedAddedWeight) && parsedAddedWeight >= 0)) &&
     (!shouldShowPowerQualityPicker || powerQuality !== null);
 
   const logCardLabel = isEditingSet
@@ -483,7 +507,7 @@ export default function StartWorkoutScreen() {
     }
 
     return selectedWeightUnit === 'bodyweight'
-      ? 'Weight (BW)'
+      ? 'Bodyweight (kg)'
       : `Weight (${selectedWeightUnit})`;
   })();
 
@@ -505,6 +529,12 @@ export default function StartWorkoutScreen() {
         minimum: 0,
         value,
       })
+    );
+  };
+
+  const handleAdjustAddedWeight = (delta: number) => {
+    setAddedWeight((value) =>
+      getAdjustedNumberInput({ delta, minimum: 0, value })
     );
   };
 
@@ -533,6 +563,7 @@ export default function StartWorkoutScreen() {
         setSelectedProgramExerciseId(null);
         setReps('');
         setWeight('');
+        setAddedWeight('0');
         setPowerQuality(null);
       }
 
@@ -563,6 +594,7 @@ export default function StartWorkoutScreen() {
     } else {
       setReps('');
       setWeight('');
+      setAddedWeight('0');
     }
     setPowerQuality(null);
   };
@@ -587,7 +619,8 @@ export default function StartWorkoutScreen() {
     setEditingSetId(set.id);
     setSelectedProgramExerciseId(inferredPlannedExercise?.programExercise.id ?? null);
     setReps((set.durationSeconds ?? set.reps ?? '').toString());
-    setWeight(set.weight.toString());
+    setWeight((set.bodyweightKg ?? set.weight).toString());
+    setAddedWeight((set.addedWeight ?? 0).toString());
     setPowerQuality(set.powerQuality ?? null);
   };
 
@@ -621,6 +654,16 @@ export default function StartWorkoutScreen() {
       dispatch(updateProfile({ bodyweightKg: parsedWeight }));
     }
 
+    const submittedWeight = isAdaptiveBodyweightSet
+      ? parsedWeight + parsedAddedWeight
+      : parsedWeight;
+    const bodyweightFields = isBodyweightSet
+      ? {
+          bodyweightKg: parsedWeight,
+          addedWeight: isAdaptiveBodyweightSet ? parsedAddedWeight : 0,
+        }
+      : {};
+
     if (editingSet) {
       dispatch(
         updateSet({
@@ -628,7 +671,8 @@ export default function StartWorkoutScreen() {
           ...(isTimeBasedExercise
             ? { durationSeconds: Math.round(parsedWorkAmount) }
             : { reps: Math.round(parsedWorkAmount) }),
-          weight: parsedWeight,
+          weight: submittedWeight,
+          ...bodyweightFields,
           powerQuality: shouldShowPowerQualityPicker ? powerQuality ?? undefined : undefined,
         })
       );
@@ -637,11 +681,13 @@ export default function StartWorkoutScreen() {
         setDraftSetValues(
           selectedProgramExerciseId,
           undefined,
-          isBodyweightSet ? parsedWeight : undefined
+          isBodyweightSet ? parsedWeight : undefined,
+          isAdaptiveBodyweightSet ? parsedAddedWeight : undefined
         );
       } else {
         setReps('');
         setWeight('');
+        setAddedWeight('0');
       }
       setPowerQuality(null);
       return;
@@ -663,7 +709,8 @@ export default function StartWorkoutScreen() {
         ...(isTimeBasedExercise
           ? { durationSeconds: Math.round(parsedWorkAmount) }
           : { reps: Math.round(parsedWorkAmount) }),
-        weight: parsedWeight,
+        weight: submittedWeight,
+        ...bodyweightFields,
         powerQuality: shouldShowPowerQualityPicker ? powerQuality ?? undefined : undefined,
       })
     );
@@ -695,7 +742,8 @@ export default function StartWorkoutScreen() {
         setDraftSetValues(
           nextExercise.programExercise.id,
           undefined,
-          isBodyweightSet ? parsedWeight : undefined
+          isBodyweightSet ? parsedWeight : undefined,
+          isAdaptiveBodyweightSet ? parsedAddedWeight : undefined
         );
         setPowerQuality(null);
         return;
@@ -705,7 +753,8 @@ export default function StartWorkoutScreen() {
     setDraftSetValues(
       currentProgramExerciseId,
       nextLoggedSetCount,
-      isBodyweightSet ? parsedWeight : undefined
+      isBodyweightSet ? parsedWeight : undefined,
+      isAdaptiveBodyweightSet ? parsedAddedWeight : undefined
     );
     setPowerQuality(null);
   };
@@ -733,6 +782,7 @@ export default function StartWorkoutScreen() {
     setEditingSetId(null);
     setReps('');
     setWeight('');
+    setAddedWeight('0');
     setPowerQuality(null);
     dispatch(finishCurrentWorkout());
   };
@@ -743,6 +793,7 @@ export default function StartWorkoutScreen() {
     setCompletedSummary(null);
     setReps('');
     setWeight('');
+    setAddedWeight('0');
     setPowerQuality(null);
     dispatch(clearCurrentWorkout());
     router.replace('/' as Href);
@@ -1120,6 +1171,36 @@ export default function StartWorkoutScreen() {
               </View>
             </View>
 
+            {isAdaptiveBodyweightSet ? (
+              <View className="gap-2">
+                <View className="flex-row items-center justify-between">
+                  <ThemedText type="label">Added weight (kg)</ThemedText>
+                  <ThemedText type="label">± {weightStep}</ThemedText>
+                </View>
+                <View className="flex-row items-center gap-2">
+                  <IconButton
+                    name="minus"
+                    accessibilityLabel="Decrease added weight"
+                    className="bg-raised"
+                    color={Palette.cream}
+                    onPress={() => handleAdjustAddedWeight(-weightStep)}
+                  />
+                  <CenteredNumberInput
+                    keyboardType="decimal-pad"
+                    value={addedWeight}
+                    onChangeText={setAddedWeight}
+                  />
+                  <IconButton
+                    name="plus"
+                    accessibilityLabel="Increase added weight"
+                    className="bg-raised"
+                    color={Palette.cream}
+                    onPress={() => handleAdjustAddedWeight(weightStep)}
+                  />
+                </View>
+              </View>
+            ) : null}
+
             {shouldShowPowerQualityPicker ? (
               <View className="gap-2">
                 <ThemedText type="label">Power Quality</ThemedText>
@@ -1207,7 +1288,7 @@ export default function StartWorkoutScreen() {
                                   Set {displaySetNumber}
                                 </ThemedText>
                                 <ThemedText className="text-[13px] leading-5 opacity-60">
-                                  {getSetWorkLabel(set)} × {formatSetWeight(set.weight, set.unit)}
+                                  {getSetWorkLabel(set)} × {formatSetWeight(set)}
                                   {qualitySuffix}
                                 </ThemedText>
                               </View>

@@ -15,15 +15,37 @@ export type ExerciseTrackingMode = 'reps' | 'time';
 
 export type MuscleGroup =
   | 'chest'
-  | 'back'
-  | 'shoulders'
+  | 'lats'
+  | 'upper_back'
+  | 'traps'
+  | 'front_delts'
+  | 'side_delts'
+  | 'rear_delts'
+  | 'rotator_cuff'
   | 'biceps'
   | 'triceps'
+  | 'forearms'
   | 'quads'
   | 'hamstrings'
   | 'glutes'
-  | 'core'
-  | 'full_body';
+  | 'calves'
+  | 'adductors'
+  | 'hip_flexors'
+  | 'abs'
+  | 'obliques'
+  | 'lower_back';
+
+export type MuscleContributionRole = 'primary' | 'secondary';
+
+export type MuscleContribution = {
+  muscleGroup: MuscleGroup;
+  role: MuscleContributionRole;
+  /** Estimated set-equivalent contribution from 0 to 1. */
+  coefficient: number;
+};
+
+export type ExerciseSource = 'built_in' | 'custom';
+export type ExerciseLoadMode = 'external' | 'bodyweight' | 'bodyweight_plus_added';
 
 export type PowerQuality = 'fast' | 'good' | 'slow' | 'failed';
 
@@ -49,6 +71,9 @@ export type Exercise = {
   name: string;
   category?: ExerciseCategory;
   muscleGroups?: MuscleGroup[];
+  muscleContributions?: MuscleContribution[];
+  source?: ExerciseSource;
+  loadMode?: ExerciseLoadMode;
   defaultUnit: WeightUnit;
   /** Analytics category — what the Stats screen tracks for this exercise. */
   trainingGoal?: TrainingGoal;
@@ -59,6 +84,7 @@ export type Exercise = {
   notes?: string;
   isArchived?: boolean;
   archivedAt?: string;
+  isHidden?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -134,6 +160,9 @@ export type WorkoutSet = {
   reps?: number;
   durationSeconds?: number;
   weight: number;
+  /** Bodyweight snapshot and optional external load for adaptive bodyweight exercises. */
+  bodyweightKg?: number;
+  addedWeight?: number;
   unit: WeightUnit;
   powerQuality?: PowerQuality;
   completedAt: string;
@@ -175,6 +204,8 @@ export type UpdateProfileInput = UserProfile;
 export type CreateExerciseInput = {
   name: string;
   muscleGroups?: MuscleGroup[];
+  primaryMuscleGroups?: MuscleGroup[];
+  secondaryMuscleGroups?: MuscleGroup[];
   defaultUnit: WeightUnit;
   trainingGoal: TrainingGoal;
   trackingMode: ExerciseTrackingMode;
@@ -186,6 +217,11 @@ export type UpdateExerciseInput = CreateExerciseInput & {
 
 export type DeleteExerciseInput = {
   exerciseId: string;
+};
+
+export type SetExerciseHiddenInput = {
+  exerciseId: string;
+  isHidden: boolean;
 };
 
 export type StartWorkoutSessionInput = {
@@ -281,6 +317,8 @@ export type AddSetInput = {
   reps?: number;
   durationSeconds?: number;
   weight: number;
+  bodyweightKg?: number;
+  addedWeight?: number;
   powerQuality?: PowerQuality;
   notes?: string;
 };
@@ -290,6 +328,8 @@ export type UpdateSetInput = {
   reps?: number;
   durationSeconds?: number;
   weight: number;
+  bodyweightKg?: number;
+  addedWeight?: number;
   powerQuality?: PowerQuality;
 };
 
