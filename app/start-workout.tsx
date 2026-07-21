@@ -49,6 +49,7 @@ import {
   finishCurrentWorkout,
   removeExerciseFromActiveSession,
   updateSet,
+  updateProfile,
 } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import type { PowerQuality, ProgramExercise, WeightUnit, WorkoutSet } from '@/types/workout';
@@ -265,6 +266,7 @@ export default function StartWorkoutScreen() {
   const sessionMuscleGroups = useAppSelector(selectActiveSessionMuscleGroups);
   const sessionFocus = useAppSelector(selectActiveSessionFocus);
   const exercisesById = useAppSelector((state) => state.workout.exercises);
+  const profileBodyweightKg = useAppSelector((state) => state.workout.profile?.bodyweightKg);
 
   const [selectedProgramExerciseId, setSelectedProgramExerciseId] = useState<string | null>(null);
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
@@ -287,7 +289,11 @@ export default function StartWorkoutScreen() {
   );
 
   const getDraftSetValues = useCallback(
-    (programExerciseId: string, loggedSetCountOverride?: number) => {
+    (
+      programExerciseId: string,
+      loggedSetCountOverride?: number,
+      bodyweightOverride?: number
+    ) => {
       const plannedExercise = plannedExercises.find(
         (exercise) => exercise.programExercise.id === programExerciseId
       );
@@ -311,6 +317,8 @@ export default function StartWorkoutScreen() {
       const fallbackWorkAmount = isTimeBasedExercise
         ? plannedExercise?.programExercise.targetSecondsMin
         : plannedExercise?.programExercise.targetRepMin;
+      const isBodyweightExercise = plannedExercise?.unit === 'bodyweight';
+      const bodyweightValue = bodyweightOverride ?? profileBodyweightKg;
 
       return {
         repsValue: suggestedSet
@@ -320,19 +328,32 @@ export default function StartWorkoutScreen() {
                 : suggestedSet.reps ?? fallbackWorkAmount ?? 1
             )
           : fallbackWorkAmount?.toString() ?? '',
-        weightValue: suggestedSet
-          ? formatNumberInputValue(suggestedSet.weight)
-          : plannedExercise?.programExercise.targetWeight?.toString() ?? '0',
+        weightValue:
+          isBodyweightExercise && bodyweightValue !== undefined
+            ? formatNumberInputValue(bodyweightValue)
+            : suggestedSet
+              ? formatNumberInputValue(suggestedSet.weight)
+              : plannedExercise?.programExercise.targetWeight?.toString() ?? '0',
       };
     },
-    [getLoggedSetCountForPlannedExercise, lastExerciseReferences, plannedExercises]
+    [
+      getLoggedSetCountForPlannedExercise,
+      lastExerciseReferences,
+      plannedExercises,
+      profileBodyweightKg,
+    ]
   );
 
   const setDraftSetValues = useCallback(
-    (programExerciseId: string, loggedSetCountOverride?: number) => {
+    (
+      programExerciseId: string,
+      loggedSetCountOverride?: number,
+      bodyweightOverride?: number
+    ) => {
       const { repsValue, weightValue } = getDraftSetValues(
         programExerciseId,
-        loggedSetCountOverride
+        loggedSetCountOverride,
+        bodyweightOverride
       );
 
       setReps(repsValue);
@@ -425,13 +446,17 @@ export default function StartWorkoutScreen() {
 
   const parsedWorkAmount = parseWorkoutNumberInput(reps);
   const parsedWeight = parseWorkoutNumberInput(weight);
+  const selectedWeightUnit = isEditingSet
+    ? editingSet.unit
+    : (selectedPlannedExercise?.unit as WeightUnit | undefined);
+  const isBodyweightSet = selectedWeightUnit === 'bodyweight';
   const canSubmitSet =
     activeSession !== null &&
     (isEditingSet || selectedPlannedExercise !== null) &&
     Number.isFinite(parsedWorkAmount) &&
     parsedWorkAmount > 0 &&
     Number.isFinite(parsedWeight) &&
-    parsedWeight >= 0 &&
+    (isBodyweightSet ? parsedWeight > 0 : parsedWeight >= 0) &&
     (!shouldShowPowerQualityPicker || powerQuality !== null);
 
   const logCardLabel = isEditingSet
@@ -453,15 +478,13 @@ export default function StartWorkoutScreen() {
       : 'Choose an exercise above to start logging.';
 
   const weightLabel = (() => {
-    const unit = isEditingSet
-      ? editingSet.unit
-      : (selectedPlannedExercise?.unit as WeightUnit | undefined);
-
-    if (!unit) {
+    if (!selectedWeightUnit) {
       return 'Weight';
     }
 
-    return unit === 'bodyweight' ? 'Weight (BW)' : `Weight (${unit})`;
+    return selectedWeightUnit === 'bodyweight'
+      ? 'Weight (BW)'
+      : `Weight (${selectedWeightUnit})`;
   })();
 
   const handleAdjustReps = (delta: number) => {
@@ -594,6 +617,10 @@ export default function StartWorkoutScreen() {
       return;
     }
 
+    if (isBodyweightSet && profileBodyweightKg !== parsedWeight) {
+      dispatch(updateProfile({ bodyweightKg: parsedWeight }));
+    }
+
     if (editingSet) {
       dispatch(
         updateSet({
@@ -607,7 +634,11 @@ export default function StartWorkoutScreen() {
       );
       setEditingSetId(null);
       if (selectedProgramExerciseId) {
-        setDraftSetValues(selectedProgramExerciseId);
+        setDraftSetValues(
+          selectedProgramExerciseId,
+          undefined,
+          isBodyweightSet ? parsedWeight : undefined
+        );
       } else {
         setReps('');
         setWeight('');
@@ -661,13 +692,21 @@ export default function StartWorkoutScreen() {
 
       if (nextExercise) {
         setSelectedProgramExerciseId(nextExercise.programExercise.id);
-        setDraftSetValues(nextExercise.programExercise.id);
+        setDraftSetValues(
+          nextExercise.programExercise.id,
+          undefined,
+          isBodyweightSet ? parsedWeight : undefined
+        );
         setPowerQuality(null);
         return;
       }
     }
 
-    setDraftSetValues(currentProgramExerciseId, nextLoggedSetCount);
+    setDraftSetValues(
+      currentProgramExerciseId,
+      nextLoggedSetCount,
+      isBodyweightSet ? parsedWeight : undefined
+    );
     setPowerQuality(null);
   };
 
