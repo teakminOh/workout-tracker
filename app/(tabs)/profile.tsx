@@ -13,6 +13,7 @@ import {
   DEFAULT_DAILY_STEP_GOAL,
   useStepTracker,
 } from '@/features/steps/step-tracker-provider';
+import { useDataSafety } from '@/features/workouts/data-safety-provider';
 import { selectStrengthProfile } from '@/features/workouts/workout-selectors';
 import { updateProfile } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -28,6 +29,13 @@ export default function ProfileScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const showDialog = useAppDialog();
+  const {
+    exportBackup,
+    persistence,
+    pickBackup,
+    restoreBackup,
+    retrySave,
+  } = useDataSafety();
   const { profile } = useAppSelector(selectStrengthProfile);
   const {
     sensorDays,
@@ -50,6 +58,8 @@ export default function ProfileScreen() {
   const [dailyStepGoal, setDailyStepGoal] = useState(
     `${profile?.dailyStepGoal ?? DEFAULT_DAILY_STEP_GOAL}`
   );
+  const [isBackupWorking, setIsBackupWorking] = useState(false);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
   const parsedBodyweight = parseWorkoutNumberInput(bodyweight);
   const canSave = Number.isFinite(parsedBodyweight) && parsedBodyweight > 0 && sex !== null;
@@ -90,6 +100,60 @@ export default function ProfileScreen() {
         },
       ],
     });
+  };
+
+  const handleExportBackup = async () => {
+    setIsBackupWorking(true);
+    setBackupMessage(null);
+    try {
+      const result = await exportBackup();
+      setBackupMessage(
+        result === 'share-sheet-closed'
+          ? 'Share sheet closed. Confirm that the backup exists in the destination you selected.'
+          : 'Backup download started. Confirm that the file appears in your downloads.'
+      );
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : 'Unable to create backup.');
+    } finally {
+      setIsBackupWorking(false);
+    }
+  };
+
+  const handlePickBackup = async () => {
+    setIsBackupWorking(true);
+    setBackupMessage(null);
+    try {
+      const backup = await pickBackup();
+      if (!backup) {
+        return;
+      }
+
+      const { preview } = backup;
+      showDialog({
+        title: 'Replace current app data?',
+        message: `Backup from ${new Date(preview.createdAt).toLocaleString()} contains ${preview.completedWorkouts} completed workouts, ${preview.programs} programs, ${preview.customExercises} custom exercises, and ${preview.sensorStepDays} phone-step days. Your current data will be saved as a recovery copy first.`,
+        buttons: [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Restore Backup',
+            style: 'destructive',
+            onPress: () => {
+              setIsBackupWorking(true);
+              void restoreBackup(backup)
+                .then(() => setBackupMessage('Backup restored successfully.'))
+                .catch((error) =>
+                  setBackupMessage(error instanceof Error ? error.message : 'Restore failed.')
+                )
+                .finally(() => setIsBackupWorking(false));
+            },
+          },
+        ],
+      });
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : 'Unable to read backup.');
+    } finally {
+      setIsBackupWorking(false);
+    }
   };
 
   return (
@@ -241,6 +305,77 @@ export default function ProfileScreen() {
             </View>
           </View>
         ) : null}
+
+        <View className="gap-4 rounded-10 bg-surface p-5">
+          <View className="gap-1">
+            <ThemedText type="subtitle">Data & backups</ThemedText>
+            <ThemedText className="opacity-60">
+              Automatic local recovery protects against damaged saves. Backup files protect you
+              after uninstalling, resetting, losing, or replacing your phone.
+            </ThemedText>
+          </View>
+
+          <View className="gap-1">
+            <ThemedText className="text-[13px] opacity-60">
+              {persistence.isSaving
+                ? 'Saving changes…'
+                : persistence.lastSavedAt
+                  ? `Last saved ${new Date(persistence.lastSavedAt).toLocaleString()}`
+                  : 'Waiting for the first local save'}
+            </ThemedText>
+            {persistence.recoveredFrom ? (
+              <ThemedText className="text-[13px]" style={{ color: Palette.accent }}>
+                Your latest valid local recovery copy was restored automatically.
+              </ThemedText>
+            ) : null}
+          </View>
+
+          {persistence.error ? (
+            <View className="gap-2">
+              <ThemedText className="text-[13px]" style={{ color: Palette.danger }}>
+                Changes are not currently saved: {persistence.error}
+              </ThemedText>
+              <AppButton
+                title="Retry Save"
+                variant="danger"
+                onPress={() => void retrySave()}
+              />
+            </View>
+          ) : null}
+
+          <ThemedText className="text-[13px] opacity-60">
+            Backup files are readable JSON and contain your profile, workouts, programs, and
+            app-owned phone step history. Store them privately.
+          </ThemedText>
+
+          {backupMessage ? (
+            <ThemedText className="text-[13px] opacity-60">{backupMessage}</ThemedText>
+          ) : null}
+
+          <AppButton
+            title="Create Backup File"
+            icon="download"
+            disabled={isBackupWorking}
+            onPress={() =>
+              showDialog({
+                title: 'Create readable backup?',
+                message:
+                  'The file contains personal workout and profile information. Save it somewhere private.',
+                buttons: [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Create Backup', onPress: () => void handleExportBackup() },
+                ],
+              })
+            }
+          />
+          <AppButton
+            title="Restore From Backup"
+            icon="upload"
+            variant="secondary"
+            disabled={isBackupWorking}
+            onPress={() => void handlePickBackup()}
+          />
+        </View>
 
         <AppButton title="Save Profile" disabled={!canSave} onPress={handleSave} />
         <AppButton

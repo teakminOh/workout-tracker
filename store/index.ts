@@ -1,7 +1,10 @@
 import { configureStore } from '@reduxjs/toolkit';
 
 import workoutReducer, { hydrateWorkoutState } from '@/features/workouts/workout-slice';
-import { loadWorkoutState, saveWorkoutState } from '@/features/workouts/workout-storage';
+import {
+  loadWorkoutState,
+  queueWorkoutStateSave,
+} from '@/features/workouts/workout-storage';
 
 export const store = configureStore({
   reducer: {
@@ -11,14 +14,19 @@ export const store = configureStore({
 
 let hasHydratedWorkoutState = false;
 
-export async function hydrateWorkoutStore() {
-  const persistedWorkoutState = await loadWorkoutState();
+export function markWorkoutStoreHydrated() {
+  hasHydratedWorkoutState = true;
+}
 
-  if (persistedWorkoutState) {
-    store.dispatch(hydrateWorkoutState(persistedWorkoutState));
+export async function hydrateWorkoutStore() {
+  const result = await loadWorkoutState();
+
+  if (result.state) {
+    store.dispatch(hydrateWorkoutState(result.state));
   }
 
-  hasHydratedWorkoutState = true;
+  hasHydratedWorkoutState = result.kind !== 'corrupt';
+  return result;
 }
 
 store.subscribe(() => {
@@ -26,7 +34,7 @@ store.subscribe(() => {
     return;
   }
 
-  void saveWorkoutState(store.getState().workout);
+  queueWorkoutStateSave(store.getState().workout);
 });
 
 export type RootState = ReturnType<typeof store.getState>;

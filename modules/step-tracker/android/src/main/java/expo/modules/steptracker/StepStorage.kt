@@ -18,12 +18,13 @@ class StepStorage(context: Context) {
   }
 
   @Synchronized
-  fun applySensorReading(sensorReading: Long, dateKey: String): Int {
-    val currentState = readState()
-    val nextState = StepAccumulator.applyReading(currentState, sensorReading, dateKey)
-    writeState(nextState)
-    return nextState.totals[dateKey] ?: 0
-  }
+  fun applySensorReading(sensorReading: Long, dateKey: String): Int =
+    synchronized(STORAGE_LOCK) {
+      val currentState = readState()
+      val nextState = StepAccumulator.applyReading(currentState, sensorReading, dateKey)
+      writeState(nextState)
+      nextState.totals[dateKey] ?: 0
+    }
 
   @Synchronized
   fun getSteps(dateKey: String): Int =
@@ -52,6 +53,33 @@ class StepStorage(context: Context) {
       .remove(KEY_LAST_SENSOR_READING)
       .remove(KEY_LAST_SENSOR_READING_DATE)
       .commit()
+  }
+
+  @Synchronized
+  fun exportHistory(): Map<String, Int> =
+    synchronized(STORAGE_LOCK) {
+      readTotals()
+    }
+
+  @Synchronized
+  fun replaceHistory(totals: Map<String, Int>) {
+    synchronized(STORAGE_LOCK) {
+      val totalsJson = JSONObject()
+      totals
+        .toSortedMap()
+        .forEach { (date, steps) ->
+          LocalDate.parse(date)
+          require(steps >= 0) { "Step totals cannot be negative." }
+          totalsJson.put(date, steps)
+        }
+
+      preferences
+        .edit()
+        .putString(KEY_TOTALS, totalsJson.toString())
+        .remove(KEY_LAST_SENSOR_READING)
+        .remove(KEY_LAST_SENSOR_READING_DATE)
+        .commit()
+    }
   }
 
   @Synchronized
@@ -106,6 +134,7 @@ class StepStorage(context: Context) {
   }
 
   companion object {
+    private val STORAGE_LOCK = Any()
     private const val PREFERENCES_NAME = "step-tracker"
     private const val KEY_TRACKING_ENABLED = "tracking-enabled"
     private const val KEY_LAST_SENSOR_READING = "last-sensor-reading"

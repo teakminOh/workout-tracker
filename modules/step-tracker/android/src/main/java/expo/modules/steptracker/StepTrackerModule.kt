@@ -108,6 +108,14 @@ class StepTrackerModule : Module() {
       StepStorage(requireContext()).clearHistory()
     }
 
+    AsyncFunction("exportSensorHistoryAsync") {
+      StepStorage(requireContext()).exportHistory()
+    }
+
+    AsyncFunction("replaceSensorHistoryAsync") { totals: Map<String, Int> ->
+      StepStorage(requireContext()).replaceHistory(totals)
+    }
+
     AsyncFunction("getHealthConnectStatusAsync").SuspendBody<Map<String, Any>> {
       getHealthConnectStatus()
     }

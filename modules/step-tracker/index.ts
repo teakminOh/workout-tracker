@@ -10,6 +10,8 @@ export type DailyStepTotal = {
   steps: number;
 };
 
+export type SensorStepHistory = Record<string, number>;
+
 export type StepTrackerStatus = {
   isSupported: boolean;
   isPermissionGranted: boolean;
@@ -34,6 +36,8 @@ declare class StepTrackerNativeModule extends NativeModule<StepTrackerEvents> {
   stopTrackingAsync(): Promise<StepTrackerStatus>;
   getDailyStepsAsync(startDate: string, endDate: string): Promise<DailyStepTotal[]>;
   clearHistoryAsync(): Promise<void>;
+  exportSensorHistoryAsync?(): Promise<SensorStepHistory>;
+  replaceSensorHistoryAsync?(totals: SensorStepHistory): Promise<void>;
   getHealthConnectStatusAsync(): Promise<HealthConnectStatus>;
   requestHealthConnectPermissionAsync(): Promise<boolean>;
   getHealthConnectDailyStepsAsync(
@@ -75,6 +79,14 @@ export async function getDailySteps(startDate: string, endDate: string) {
 
 export async function clearStepHistory() {
   await nativeModule?.clearHistoryAsync();
+}
+
+export async function exportSensorHistory(): Promise<SensorStepHistory> {
+  return (await nativeModule?.exportSensorHistoryAsync?.()) ?? {};
+}
+
+export async function replaceSensorHistory(totals: SensorStepHistory) {
+  await nativeModule?.replaceSensorHistoryAsync?.(totals);
 }
 
 export async function getHealthConnectStatus(): Promise<HealthConnectStatus> {
