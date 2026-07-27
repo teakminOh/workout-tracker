@@ -1,6 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect } from 'react';
-import { Platform, ScrollView, View } from 'react-native';
+import { Linking, Platform, ScrollView, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -38,11 +38,14 @@ export default function HomeScreen() {
     DEFAULT_DAILY_STEP_GOAL;
   const {
     todaySteps,
-    status: stepStatus,
+    source: stepSource,
+    sensorStatus,
+    healthConnectStatus,
     isLoading: isStepTrackerLoading,
     error: stepTrackerError,
     notificationPermissionGranted,
-    enableTracking,
+    connectHealthConnect,
+    enableSensorTracking,
   } = useStepTracker();
 
   useEffect(() => {
@@ -80,24 +83,27 @@ export default function HomeScreen() {
                 <Icon name="activity" size={20} color={Palette.accent} />
                 <ThemedText type="label">Today&apos;s steps</ThemedText>
               </View>
-              {stepStatus.isTrackingEnabled ? (
+              {stepSource !== 'none' ? (
                 <View className="flex-row items-center gap-1">
                   <View className="h-2 w-2 rounded-full bg-accent" />
-                  <ThemedText className="text-[12px] opacity-60">Live</ThemedText>
+                  <ThemedText className="text-[12px] opacity-60">
+                    {stepSource === 'healthConnect' ? 'Health Connect' : 'Phone sensor'}
+                  </ThemedText>
                 </View>
               ) : null}
             </View>
 
             {isStepTrackerLoading ? (
               <ThemedText className="opacity-60">Checking step tracker…</ThemedText>
-            ) : !stepStatus.isSupported ? (
+            ) : !sensorStatus.isSupported &&
+              healthConnectStatus.availability === 'unavailable' ? (
               <View className="gap-3">
                 <ThemedText className="opacity-60">
-                  Continuous step tracking needs a supported Android phone and a fresh native
-                  development or production build.
+                  Step tracking needs a supported Android phone and a fresh native development or
+                  production build.
                 </ThemedText>
               </View>
-            ) : stepStatus.isTrackingEnabled ? (
+            ) : stepSource !== 'none' ? (
               <>
                 <View className="flex-row items-end justify-between gap-3">
                   <ThemedText
@@ -110,7 +116,7 @@ export default function HomeScreen() {
                   </ThemedText>
                 </View>
                 <ProgressBar progress={todaySteps / dailyStepGoal} />
-                {notificationPermissionGranted === false ? (
+                {stepSource === 'sensor' && notificationPermissionGranted === false ? (
                   <ThemedText className="text-[13px] opacity-60">
                     Tracking is active, but Android notification permission is off. Enable it in
                     system settings to see the live count.
@@ -119,15 +125,52 @@ export default function HomeScreen() {
               </>
             ) : (
               <View className="gap-3">
-                <ThemedText className="opacity-60">
-                  Enable once to count steps with your phone while the app is closed. Android will
-                  show an ongoing tracking notification.
-                </ThemedText>
-                <AppButton
-                  title="Enable Step Tracking"
-                  icon="activity"
-                  onPress={() => void enableTracking()}
-                />
+                {healthConnectStatus.availability === 'available' ? (
+                  <>
+                    <ThemedText className="opacity-60">
+                      Connect Health Connect to use steps from your phone, watch, and compatible
+                      fitness apps without running Workout Tracker continuously.
+                    </ThemedText>
+                    <AppButton
+                      title="Connect Health Connect"
+                      icon="activity"
+                      onPress={() => void connectHealthConnect()}
+                    />
+                  </>
+                ) : healthConnectStatus.availability === 'updateRequired' ? (
+                  <>
+                    <ThemedText className="opacity-60">
+                      Health Connect must be installed or updated before Workout Tracker can use it.
+                    </ThemedText>
+                    <AppButton
+                      title="Update Health Connect"
+                      variant="secondary"
+                      onPress={() =>
+                        void Linking.openURL(
+                          'market://details?id=com.google.android.apps.healthdata'
+                        )
+                      }
+                    />
+                  </>
+                ) : null}
+
+                {sensorStatus.isSupported ? (
+                  <>
+                    <ThemedText className="text-[13px] opacity-60">
+                      Or use this phone&apos;s step sensor. Android will show an ongoing notification
+                      while fallback tracking is active.
+                    </ThemedText>
+                    <AppButton
+                      title="Use Phone Step Tracker"
+                      variant={
+                        healthConnectStatus.availability === 'available'
+                          ? 'secondary'
+                          : 'primary'
+                      }
+                      onPress={() => void enableSensorTracking()}
+                    />
+                  </>
+                ) : null}
               </View>
             )}
 

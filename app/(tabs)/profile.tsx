@@ -30,13 +30,17 @@ export default function ProfileScreen() {
   const showDialog = useAppDialog();
   const { profile } = useAppSelector(selectStrengthProfile);
   const {
-    days: stepDays,
-    status: stepStatus,
+    sensorDays,
+    source: stepSource,
+    sensorStatus,
+    healthConnectStatus,
     error: stepTrackerError,
     notificationPermissionGranted,
-    enableTracking,
-    disableTracking,
-    clearHistory,
+    connectHealthConnect,
+    manageHealthConnect,
+    enableSensorTracking,
+    disableSensorTracking,
+    clearSensorHistory,
   } = useStepTracker();
 
   const [bodyweight, setBodyweight] = useState(
@@ -54,7 +58,7 @@ export default function ProfileScreen() {
     Number.isInteger(parsedDailyStepGoal) &&
     parsedDailyStepGoal >= 1_000 &&
     parsedDailyStepGoal <= 100_000;
-  const hasStepHistory = stepDays.some((day) => day.steps > 0);
+  const hasSensorHistory = sensorDays.some((day) => day.steps > 0);
 
   const handleSave = () => {
     if (!canSave || sex === null) {
@@ -82,7 +86,7 @@ export default function ProfileScreen() {
         {
           text: 'Clear History',
           style: 'destructive',
-          onPress: () => void clearHistory(),
+          onPress: () => void clearSensorHistory(),
         },
       ],
     });
@@ -163,33 +167,61 @@ export default function ProfileScreen() {
 
             <View className="gap-3 rounded-10 bg-surface p-5">
               <View className="gap-1">
-                <ThemedText type="subtitle">Continuous tracking</ThemedText>
+                <ThemedText type="subtitle">Step data source</ThemedText>
                 <ThemedText className="opacity-60">
-                  {stepStatus.isTrackingEnabled
-                    ? 'Your phone is counting steps even while Workout Tracker is closed.'
-                    : 'Tracking is off. Steps taken while it is disabled are not added later.'}
+                  {stepSource === 'healthConnect'
+                    ? 'Health Connect supplies steps from your approved phone, watch, and fitness apps.'
+                    : stepSource === 'sensor'
+                      ? 'Workout Tracker is counting this phone’s steps with an ongoing Android notification.'
+                      : 'Health Connect is preferred. The phone sensor remains available as a fallback.'}
                 </ThemedText>
               </View>
 
-              {!stepStatus.isSupported ? (
-                <ThemedText className="opacity-60">
-                  A supported Android phone and native app build are required.
-                </ThemedText>
-              ) : stepStatus.isTrackingEnabled ? (
+              {healthConnectStatus.availability === 'available' &&
+              healthConnectStatus.isPermissionGranted ? (
                 <AppButton
-                  title="Stop Step Tracking"
+                  title="Manage Health Connect Access"
                   variant="secondary"
-                  onPress={() => void disableTracking()}
+                  onPress={() => void manageHealthConnect()}
                 />
-              ) : (
+              ) : healthConnectStatus.availability === 'available' ? (
                 <AppButton
-                  title="Enable Step Tracking"
+                  title="Connect Health Connect"
                   icon="activity"
-                  onPress={() => void enableTracking()}
+                  onPress={() => void connectHealthConnect()}
                 />
-              )}
+              ) : healthConnectStatus.availability === 'updateRequired' ? (
+                <ThemedText className="text-[13px] opacity-60">
+                  Install or update Health Connect to use it as your preferred source.
+                </ThemedText>
+              ) : null}
 
-              {notificationPermissionGranted === false ? (
+              {stepSource !== 'healthConnect' && sensorStatus.isSupported ? (
+                sensorStatus.isTrackingEnabled ? (
+                  <AppButton
+                    title="Stop Phone Step Tracker"
+                    variant="secondary"
+                    onPress={() => void disableSensorTracking()}
+                  />
+                ) : (
+                  <AppButton
+                    title="Use Phone Step Tracker"
+                    variant="secondary"
+                    onPress={() => void enableSensorTracking()}
+                  />
+                )
+              ) : null}
+
+              {stepSource !== 'healthConnect' && sensorStatus.isSupported ? (
+                <AppButton
+                  title="Clear Phone Sensor History"
+                  variant="danger"
+                  disabled={!hasSensorHistory}
+                  onPress={handleClearStepHistory}
+                />
+              ) : null}
+
+              {stepSource === 'sensor' && notificationPermissionGranted === false ? (
                 <View className="gap-2">
                   <ThemedText className="text-[13px] opacity-60">
                     Notification permission is off, so the live count may only appear in Android’s
@@ -206,13 +238,6 @@ export default function ProfileScreen() {
               {stepTrackerError ? (
                 <ThemedText style={{ color: Palette.danger }}>{stepTrackerError}</ThemedText>
               ) : null}
-
-              <AppButton
-                title="Clear Step History"
-                variant="danger"
-                disabled={!hasStepHistory}
-                onPress={handleClearStepHistory}
-              />
             </View>
           </View>
         ) : null}

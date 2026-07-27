@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
@@ -13,34 +14,51 @@ import {
   addStepCountListener,
   clearStepHistory,
   getDailySteps,
+  getHealthConnectDailySteps,
+  getHealthConnectStatus,
   getStepTrackerStatus,
   isStepTrackerNativeModuleAvailable,
+  openHealthConnectSettings,
+  requestHealthConnectPermission,
   startStepTracking,
   stopStepTracking,
   type DailyStepTotal,
+  type HealthConnectStatus,
   type StepTrackerStatus,
 } from '@/modules/step-tracker';
 
 export const DEFAULT_DAILY_STEP_GOAL = 10_000;
 
+export type StepDataSource = 'healthConnect' | 'sensor' | 'none';
+
 type StepTrackerContextValue = {
   days: DailyStepTotal[];
+  sensorDays: DailyStepTotal[];
   todaySteps: number;
-  status: StepTrackerStatus;
+  source: StepDataSource;
+  sensorStatus: StepTrackerStatus;
+  healthConnectStatus: HealthConnectStatus;
   isLoading: boolean;
   error: string | null;
   notificationPermissionGranted: boolean | null;
   refresh: () => Promise<void>;
-  enableTracking: () => Promise<boolean>;
-  disableTracking: () => Promise<void>;
-  clearHistory: () => Promise<void>;
+  connectHealthConnect: () => Promise<boolean>;
+  manageHealthConnect: () => Promise<void>;
+  enableSensorTracking: () => Promise<boolean>;
+  disableSensorTracking: () => Promise<void>;
+  clearSensorHistory: () => Promise<void>;
 };
 
-const initialStatus: StepTrackerStatus = {
+const initialSensorStatus: StepTrackerStatus = {
   isSupported: false,
   isPermissionGranted: false,
   isTrackingEnabled: false,
   isServiceRunning: false,
+};
+
+const initialHealthConnectStatus: HealthConnectStatus = {
+  availability: 'unavailable',
+  isPermissionGranted: false,
 };
 
 const StepTrackerContext = createContext<StepTrackerContextValue | null>(null);
@@ -72,74 +90,160 @@ async function hasNotificationPermission() {
 
 export function StepTrackerProvider({ children }: PropsWithChildren) {
   const [days, setDays] = useState<DailyStepTotal[]>([]);
-  const [status, setStatus] = useState<StepTrackerStatus>(initialStatus);
+  const [sensorDays, setSensorDays] = useState<DailyStepTotal[]>([]);
+  const [source, setSource] = useState<StepDataSource>('none');
+  const [sensorStatus, setSensorStatus] = useState<StepTrackerStatus>(initialSensorStatus);
+  const [healthConnectStatus, setHealthConnectStatus] =
+    useState<HealthConnectStatus>(initialHealthConnectStatus);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notificationPermissionGranted, setNotificationPermissionGranted] = useState<
     boolean | null
   >(null);
+  const refreshInProgress = useRef<Promise<void> | null>(null);
 
   const refresh = useCallback(async () => {
-    if (Platform.OS !== 'android' || !isStepTrackerNativeModuleAvailable) {
-      setStatus(initialStatus);
-      setDays([]);
-      setNotificationPermissionGranted(null);
-      setIsLoading(false);
-      return;
+    if (refreshInProgress.current) {
+      return refreshInProgress.current;
     }
 
+    const operation = (async () => {
+      if (Platform.OS !== 'android' || !isStepTrackerNativeModuleAvailable) {
+        setSensorStatus(initialSensorStatus);
+        setHealthConnectStatus(initialHealthConnectStatus);
+        setDays([]);
+        setSensorDays([]);
+        setSource('none');
+        setNotificationPermissionGranted(null);
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const range = getRecentDateRange(7);
+        const [nextSensorStatus, nextHealthConnectStatus, nextSensorDays, hasNotifications] =
+          await Promise.all([
+            getStepTrackerStatus(),
+            getHealthConnectStatus(),
+            getDailySteps(range.start, range.end),
+            hasNotificationPermission(),
+          ]);
+
+        setSensorStatus(nextSensorStatus);
+        setHealthConnectStatus(nextHealthConnectStatus);
+        setSensorDays(nextSensorDays);
+        setNotificationPermissionGranted(hasNotifications);
+
+        if (
+          nextHealthConnectStatus.availability === 'available' &&
+          nextHealthConnectStatus.isPermissionGranted
+        ) {
+          setSource('healthConnect');
+          if (nextSensorStatus.isTrackingEnabled) {
+            await stopStepTracking();
+            setSensorStatus(await getStepTrackerStatus());
+          }
+          setDays(await getHealthConnectDailySteps(range.start, range.end));
+        } else {
+          setDays(nextSensorDays);
+          setSource(nextSensorStatus.isTrackingEnabled ? 'sensor' : 'none');
+        }
+        setError(null);
+      } catch (caughtError) {
+        setError(caughtError instanceof Error ? caughtError.message : 'Unable to read step data.');
+      } finally {
+        setIsLoading(false);
+      }
+    })();
+
+    refreshInProgress.current = operation;
     try {
-      const range = getRecentDateRange(7);
-      const [nextStatus, nextDays, hasNotifications] = await Promise.all([
-        getStepTrackerStatus(),
-        getDailySteps(range.start, range.end),
-        hasNotificationPermission(),
-      ]);
-      setStatus(nextStatus);
-      setDays(nextDays);
-      setNotificationPermissionGranted(hasNotifications);
-      setError(null);
-    } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : 'Unable to read step data.');
+      await operation;
     } finally {
-      setIsLoading(false);
+      refreshInProgress.current = null;
     }
   }, []);
 
   useEffect(() => {
     void refresh();
 
+    let refreshInterval: ReturnType<typeof setInterval> | null = null;
+    const updateRefreshInterval = (isActive: boolean) => {
+      if (refreshInterval) {
+        clearInterval(refreshInterval);
+        refreshInterval = null;
+      }
+      if (isActive) {
+        refreshInterval = setInterval(() => void refresh(), 60_000);
+      }
+    };
+
+    updateRefreshInterval(AppState.currentState === 'active');
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
+      const isActive = nextState === 'active';
+      updateRefreshInterval(isActive);
+      if (isActive) {
         void refresh();
       }
     });
     const stepSubscription = addStepCountListener((event) => {
-      setDays((currentDays) => {
-        const existingIndex = currentDays.findIndex((day) => day.date === event.date);
-        if (existingIndex < 0) {
-          void refresh();
-          return currentDays;
-        }
-
-        return currentDays.map((day, index) => (index === existingIndex ? event : day));
-      });
+      setSensorDays((currentDays) =>
+        currentDays.map((day) => (day.date === event.date ? event : day))
+      );
+      setDays((currentDays) =>
+        source === 'sensor'
+          ? currentDays.map((day) => (day.date === event.date ? event : day))
+          : currentDays
+      );
     });
 
     return () => {
+      if (refreshInterval) {
+        clearInterval(refreshInterval);
+      }
       appStateSubscription.remove();
       stepSubscription?.remove();
     };
+  }, [refresh, source]);
+
+  const connectHealthConnect = useCallback(async () => {
+    setError(null);
+    try {
+      const granted = await requestHealthConnectPermission();
+      await refresh();
+      if (!granted) {
+        setError('Health Connect step access was not granted. You can use the phone tracker.');
+      }
+      return granted;
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error ? caughtError.message : 'Unable to connect Health Connect.'
+      );
+      await refresh();
+      return false;
+    }
   }, [refresh]);
 
-  const enableTracking = useCallback(async () => {
+  const manageHealthConnect = useCallback(async () => {
+    try {
+      await openHealthConnectSettings();
+      setError(null);
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : 'Unable to open Health Connect settings.'
+      );
+    }
+  }, []);
+
+  const enableSensorTracking = useCallback(async () => {
     if (Platform.OS !== 'android' || !isStepTrackerNativeModuleAvailable) {
       setError('Step tracking requires an Android development or production build.');
       return false;
     }
 
     setError(null);
-
     try {
       if (getAndroidApiLevel() >= 29) {
         const activityPermission = await PermissionsAndroid.request(
@@ -152,7 +256,6 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
             buttonNegative: 'Not now',
           }
         );
-
         if (activityPermission !== PermissionsAndroid.RESULTS.GRANTED) {
           setError('Physical activity permission is required to count steps.');
           await refresh();
@@ -180,7 +283,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
     }
   }, [refresh]);
 
-  const disableTracking = useCallback(async () => {
+  const disableSensorTracking = useCallback(async () => {
     try {
       await stopStepTracking();
       setError(null);
@@ -191,7 +294,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
     }
   }, [refresh]);
 
-  const clearHistory = useCallback(async () => {
+  const clearSensorHistory = useCallback(async () => {
     try {
       await clearStepHistory();
       setError(null);
@@ -210,27 +313,37 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
   const value = useMemo(
     () => ({
       days,
+      sensorDays,
       todaySteps,
-      status,
+      source,
+      sensorStatus,
+      healthConnectStatus,
       isLoading,
       error,
       notificationPermissionGranted,
       refresh,
-      enableTracking,
-      disableTracking,
-      clearHistory,
+      connectHealthConnect,
+      manageHealthConnect,
+      enableSensorTracking,
+      disableSensorTracking,
+      clearSensorHistory,
     }),
     [
       days,
+      sensorDays,
       todaySteps,
-      status,
+      source,
+      sensorStatus,
+      healthConnectStatus,
       isLoading,
       error,
       notificationPermissionGranted,
       refresh,
-      enableTracking,
-      disableTracking,
-      clearHistory,
+      connectHealthConnect,
+      manageHealthConnect,
+      enableSensorTracking,
+      disableSensorTracking,
+      clearSensorHistory,
     ]
   );
 
@@ -239,10 +352,8 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
 
 export function useStepTracker() {
   const value = useContext(StepTrackerContext);
-
   if (!value) {
     throw new Error('useStepTracker must be used within StepTrackerProvider.');
   }
-
   return value;
 }

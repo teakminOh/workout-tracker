@@ -17,7 +17,7 @@ function formatDayLabel(dateKey: string) {
 }
 
 export function StepTrendCard() {
-  const { days, status, isLoading } = useStepTracker();
+  const { days, source, sensorStatus, healthConnectStatus, isLoading } = useStepTracker();
   const goal =
     useAppSelector((state) => state.workout.profile?.dailyStepGoal) ??
     DEFAULT_DAILY_STEP_GOAL;
@@ -33,10 +33,12 @@ export function StepTrendCard() {
     <View className="gap-3">
       <View className="flex-row items-center justify-between gap-3">
         <ThemedText type="label">Steps · Last 7 days</ThemedText>
-        {status.isTrackingEnabled ? (
+        {source !== 'none' ? (
           <View className="flex-row items-center gap-1">
             <View className="h-2 w-2 rounded-full bg-accent" />
-            <ThemedText className="text-[12px] opacity-60">Tracking</ThemedText>
+            <ThemedText className="text-[12px] opacity-60">
+              {source === 'healthConnect' ? 'Health Connect' : 'Phone sensor'}
+            </ThemedText>
           </View>
         ) : null}
       </View>
@@ -44,7 +46,8 @@ export function StepTrendCard() {
       <View style={cardStyle} className="gap-5 rounded-10 bg-surface p-5">
         {isLoading ? (
           <ThemedText className="opacity-60">Loading step history…</ThemedText>
-        ) : !status.isSupported ? (
+        ) : !sensorStatus.isSupported &&
+          healthConnectStatus.availability === 'unavailable' ? (
           <View className="flex-row items-start gap-3">
             <Icon name="activity" color={Palette.muted} />
             <ThemedText className="flex-1 opacity-60">
@@ -82,9 +85,9 @@ export function StepTrendCard() {
               })}
             </View>
 
-            {!status.isTrackingEnabled ? (
+            {source === 'none' ? (
               <ThemedText className="text-center text-[13px] opacity-60">
-                Enable continuous tracking from Home to start collecting steps.
+                Connect a step source from Home to start showing activity.
               </ThemedText>
             ) : null}
           </>

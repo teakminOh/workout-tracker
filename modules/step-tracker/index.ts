@@ -17,6 +17,13 @@ export type StepTrackerStatus = {
   isServiceRunning: boolean;
 };
 
+export type HealthConnectAvailability = 'available' | 'updateRequired' | 'unavailable';
+
+export type HealthConnectStatus = {
+  availability: HealthConnectAvailability;
+  isPermissionGranted: boolean;
+};
+
 type StepTrackerEvents = {
   onStepCountChanged(event: DailyStepTotal): void;
 };
@@ -27,6 +34,13 @@ declare class StepTrackerNativeModule extends NativeModule<StepTrackerEvents> {
   stopTrackingAsync(): Promise<StepTrackerStatus>;
   getDailyStepsAsync(startDate: string, endDate: string): Promise<DailyStepTotal[]>;
   clearHistoryAsync(): Promise<void>;
+  getHealthConnectStatusAsync(): Promise<HealthConnectStatus>;
+  requestHealthConnectPermissionAsync(): Promise<boolean>;
+  getHealthConnectDailyStepsAsync(
+    startDate: string,
+    endDate: string
+  ): Promise<DailyStepTotal[]>;
+  openHealthConnectSettingsAsync(): Promise<void>;
 }
 
 const nativeModule =
@@ -61,6 +75,27 @@ export async function getDailySteps(startDate: string, endDate: string) {
 
 export async function clearStepHistory() {
   await nativeModule?.clearHistoryAsync();
+}
+
+export async function getHealthConnectStatus(): Promise<HealthConnectStatus> {
+  return (
+    (await nativeModule?.getHealthConnectStatusAsync()) ?? {
+      availability: 'unavailable',
+      isPermissionGranted: false,
+    }
+  );
+}
+
+export async function requestHealthConnectPermission() {
+  return nativeModule?.requestHealthConnectPermissionAsync() ?? false;
+}
+
+export async function getHealthConnectDailySteps(startDate: string, endDate: string) {
+  return nativeModule?.getHealthConnectDailyStepsAsync(startDate, endDate) ?? [];
+}
+
+export async function openHealthConnectSettings() {
+  await nativeModule?.openHealthConnectSettingsAsync();
 }
 
 export function addStepCountListener(

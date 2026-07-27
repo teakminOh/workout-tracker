@@ -6,11 +6,13 @@ const permissions = [
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_HEALTH',
   'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.health.READ_STEPS',
 ];
 
 const serviceName = 'expo.modules.steptracker.StepTrackerService';
 const bootReceiverName = 'expo.modules.steptracker.StepTrackerBootReceiver';
 const stopReceiverName = 'expo.modules.steptracker.StepTrackerStopReceiver';
+const rationaleActivityName = 'expo.modules.steptracker.HealthConnectRationaleActivity';
 
 function upsertNamedEntry(entries, name, entry) {
   const nextEntries = entries ?? [];
@@ -61,6 +63,60 @@ function withStepTrackerManifest(config) {
         'android:exported': 'false',
       },
     });
+
+    application.activity = upsertNamedEntry(application.activity, rationaleActivityName, {
+      $: {
+        'android:name': rationaleActivityName,
+        'android:exported': 'true',
+      },
+      'intent-filter': [
+        {
+          action: [
+            {
+              $: {
+                'android:name': 'androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE',
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    application['activity-alias'] = upsertNamedEntry(
+      application['activity-alias'],
+      'HealthConnectPermissionUsageActivity',
+      {
+        $: {
+          'android:name': 'HealthConnectPermissionUsageActivity',
+          'android:exported': 'true',
+          'android:targetActivity': rationaleActivityName,
+          'android:permission': 'android.permission.START_VIEW_PERMISSION_USAGE',
+        },
+        'intent-filter': [
+          {
+            action: [{ $: { 'android:name': 'android.intent.action.VIEW_PERMISSION_USAGE' } }],
+            category: [
+              {
+                $: {
+                  'android:name': 'android.intent.category.HEALTH_PERMISSIONS',
+                },
+              },
+            ],
+          },
+        ],
+      }
+    );
+
+    const manifest = manifestConfig.modResults.manifest;
+    manifest.queries = manifest.queries ?? [{}];
+    const queries = manifest.queries[0];
+    queries.package = upsertNamedEntry(
+      queries.package,
+      'com.google.android.apps.healthdata',
+      {
+        $: { 'android:name': 'com.google.android.apps.healthdata' },
+      }
+    );
 
     return manifestConfig;
   });
