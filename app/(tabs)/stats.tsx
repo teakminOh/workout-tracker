@@ -5,6 +5,7 @@ import Animated, { ZoomIn } from 'react-native-reanimated';
 import { LineChart } from 'react-native-gifted-charts';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { StepTrendCard } from '@/components/steps/step-trend-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
@@ -325,16 +326,22 @@ export default function StatsScreen() {
 
   if (activity.totalWorkouts === 0) {
     return (
-      <ThemedView className="flex-1 px-5 py-10">
-        <View className="flex-1 justify-center gap-6">
-          <View className="gap-3">
-            <ThemedText type="title">No stats yet</ThemedText>
-            <ThemedText className="opacity-60">
-              Finish a workout and your streak, records, and trends will show up here.
-            </ThemedText>
+      <ThemedView className="flex-1">
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-7 px-5 py-8"
+          showsVerticalScrollIndicator={false}>
+          <StepTrendCard />
+          <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+            <View className="gap-3">
+              <ThemedText type="title">No workout stats yet</ThemedText>
+              <ThemedText className="opacity-60">
+                Finish a workout and your streak, records, and strength trends will show up here.
+              </ThemedText>
+            </View>
+            <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
           </View>
-          <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
-        </View>
+        </ScrollView>
       </ThemedView>
     );
   }
@@ -345,6 +352,8 @@ export default function StatsScreen() {
         className="flex-1"
         contentContainerClassName="gap-7 px-5 py-8"
         showsVerticalScrollIndicator={false}>
+        <StepTrendCard />
+
         {/* Streak hero */}
         <View style={cardStyle} className="items-center gap-3 rounded-10 bg-surface p-5">
           <Icon name="zap" size={28} color={Palette.accent} />

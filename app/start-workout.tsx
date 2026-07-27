@@ -11,6 +11,7 @@ import {
   type TextStyle,
 } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -867,71 +868,75 @@ export default function StartWorkoutScreen() {
     return (
       <ThemedView className="flex-1">
         <Stack.Screen options={{ title: completedSummary.name }} />
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerClassName="flex-grow justify-center gap-7 px-5 py-8">
-          <Animated.View entering={ZoomIn.springify().damping(14)}>
-            <View className="items-center gap-5">
-              <View
-                className="h-20 w-20 items-center justify-center rounded-full"
-                style={{ backgroundColor: Palette.accentSoft }}>
-                <Icon name="check" size={36} color={Palette.accent} />
-              </View>
-              <View className="items-center gap-1">
-                <ThemedText type="title">Workout Complete</ThemedText>
-                <ThemedText className="opacity-60">
-                  {completedSummary.dayName
-                    ? `${completedSummary.programName} · ${completedSummary.dayName}`
-                    : completedSummary.name}
-                </ThemedText>
-              </View>
-            </View>
-          </Animated.View>
-
-          {completedSummary.personalRecords.length > 0 ? (
-            <Animated.View entering={ZoomIn.springify().damping(14)} className="gap-2">
-              <ThemedText type="label" style={{ color: Palette.accent }}>
-                New personal records
-              </ThemedText>
-              {completedSummary.personalRecords.map((record) => (
+        <SafeAreaView edges={['bottom']} className="flex-1">
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerClassName="flex-grow justify-center gap-7 px-5 py-8">
+            <Animated.View entering={ZoomIn.springify().damping(14)}>
+              <View className="items-center gap-5">
                 <View
-                  key={`${record.exerciseId}-${record.type}`}
-                  style={{ borderCurve: 'continuous', backgroundColor: Palette.accentSoft }}
-                  className="flex-row items-center gap-3 rounded-10 p-4">
-                  <Icon name="award" size={20} color={Palette.accent} />
-                  <View className="flex-1">
-                    <ThemedText type="defaultSemiBold">{record.exerciseName}</ThemedText>
-                    <ThemedText className="opacity-60">{personalRecordLabels[record.type]}</ThemedText>
-                  </View>
-                  <ThemedText
-                    type="subtitle"
-                    style={{ color: Palette.accent, fontVariant: ['tabular-nums'] }}>
-                    {formatPersonalRecord(record)}
+                  className="h-20 w-20 items-center justify-center rounded-full"
+                  style={{ backgroundColor: Palette.accentSoft }}>
+                  <Icon name="check" size={36} color={Palette.accent} />
+                </View>
+                <View className="items-center gap-1">
+                  <ThemedText type="title">Workout Complete</ThemedText>
+                  <ThemedText className="opacity-60">
+                    {completedSummary.dayName
+                      ? `${completedSummary.programName} · ${completedSummary.dayName}`
+                      : completedSummary.name}
                   </ThemedText>
                 </View>
-              ))}
+              </View>
             </Animated.View>
-          ) : null}
 
-          <WorkoutAnalyticsSummary
-            metrics={[
-              { label: 'Sets', value: completedSummary.totalSets },
-              { label: 'Volume', value: completedSummary.totalVolume },
-              { label: 'Time', value: formatDuration(completedSummary.durationSeconds) },
-            ]}
-          />
+            {completedSummary.personalRecords.length > 0 ? (
+              <Animated.View entering={ZoomIn.springify().damping(14)} className="gap-2">
+                <ThemedText type="label" style={{ color: Palette.accent }}>
+                  New personal records
+                </ThemedText>
+                {completedSummary.personalRecords.map((record) => (
+                  <View
+                    key={`${record.exerciseId}-${record.type}`}
+                    style={{ borderCurve: 'continuous', backgroundColor: Palette.accentSoft }}
+                    className="flex-row items-center gap-3 rounded-10 p-4">
+                    <Icon name="award" size={20} color={Palette.accent} />
+                    <View className="flex-1">
+                      <ThemedText type="defaultSemiBold">{record.exerciseName}</ThemedText>
+                      <ThemedText className="opacity-60">
+                        {personalRecordLabels[record.type]}
+                      </ThemedText>
+                    </View>
+                    <ThemedText
+                      type="subtitle"
+                      style={{ color: Palette.accent, fontVariant: ['tabular-nums'] }}>
+                      {formatPersonalRecord(record)}
+                    </ThemedText>
+                  </View>
+                ))}
+              </Animated.View>
+            ) : null}
 
-          <FocusBreakdown focus={completedSummary.focus} />
-          <MuscleGroupBreakdown muscleGroups={completedSummary.muscleGroups} />
+            <WorkoutAnalyticsSummary
+              metrics={[
+                { label: 'Sets', value: completedSummary.totalSets },
+                { label: 'Volume', value: completedSummary.totalVolume },
+                { label: 'Time', value: formatDuration(completedSummary.durationSeconds) },
+              ]}
+            />
 
-          <AppButton
-            title="Back Home"
-            onPress={() => {
-              setCompletedSummary(null);
-              router.replace('/' as Href);
-            }}
-          />
-        </ScrollView>
+            <FocusBreakdown focus={completedSummary.focus} />
+            <MuscleGroupBreakdown muscleGroups={completedSummary.muscleGroups} />
+
+            <AppButton
+              title="Back Home"
+              onPress={() => {
+                setCompletedSummary(null);
+                router.replace('/' as Href);
+              }}
+            />
+          </ScrollView>
+        </SafeAreaView>
       </ThemedView>
     );
   }

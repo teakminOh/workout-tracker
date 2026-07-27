@@ -1,13 +1,18 @@
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Linking, Platform, ScrollView, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
+import { useAppDialog } from '@/components/ui/app-dialog';
 import { AppTextInput } from '@/components/ui/app-text-input';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
+import {
+  DEFAULT_DAILY_STEP_GOAL,
+  useStepTracker,
+} from '@/features/steps/step-tracker-provider';
 import { selectStrengthProfile } from '@/features/workouts/workout-selectors';
 import { updateProfile } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -22,15 +27,34 @@ const sexOptions: { label: string; value: BiologicalSex }[] = [
 export default function ProfileScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const showDialog = useAppDialog();
   const { profile } = useAppSelector(selectStrengthProfile);
+  const {
+    days: stepDays,
+    status: stepStatus,
+    error: stepTrackerError,
+    notificationPermissionGranted,
+    enableTracking,
+    disableTracking,
+    clearHistory,
+  } = useStepTracker();
 
   const [bodyweight, setBodyweight] = useState(
     profile?.bodyweightKg ? `${profile.bodyweightKg}` : ''
   );
   const [sex, setSex] = useState<BiologicalSex | null>(profile?.sex ?? null);
+  const [dailyStepGoal, setDailyStepGoal] = useState(
+    `${profile?.dailyStepGoal ?? DEFAULT_DAILY_STEP_GOAL}`
+  );
 
   const parsedBodyweight = parseWorkoutNumberInput(bodyweight);
   const canSave = Number.isFinite(parsedBodyweight) && parsedBodyweight > 0 && sex !== null;
+  const parsedDailyStepGoal = Number(dailyStepGoal);
+  const canSaveDailyStepGoal =
+    Number.isInteger(parsedDailyStepGoal) &&
+    parsedDailyStepGoal >= 1_000 &&
+    parsedDailyStepGoal <= 100_000;
+  const hasStepHistory = stepDays.some((day) => day.steps > 0);
 
   const handleSave = () => {
     if (!canSave || sex === null) {
@@ -39,6 +63,29 @@ export default function ProfileScreen() {
 
     dispatch(updateProfile({ bodyweightKg: parsedBodyweight, sex }));
     router.back();
+  };
+
+  const handleSaveDailyStepGoal = () => {
+    if (!canSaveDailyStepGoal) {
+      return;
+    }
+    dispatch(updateProfile({ dailyStepGoal: parsedDailyStepGoal }));
+  };
+
+  const handleClearStepHistory = () => {
+    showDialog({
+      title: 'Clear step history?',
+      message:
+        'This permanently deletes the daily step totals stored by Workout Tracker. Continuous tracking stays enabled and starts a fresh baseline.',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear History',
+          style: 'destructive',
+          onPress: () => void clearHistory(),
+        },
+      ],
+    });
   };
 
   return (
@@ -91,6 +138,84 @@ export default function ProfileScreen() {
             })}
           </View>
         </View>
+
+        {Platform.OS === 'android' ? (
+          <View className="gap-4">
+            <View className="gap-2">
+              <ThemedText type="label">Daily step goal</ThemedText>
+              <AppTextInput
+                placeholder="10000"
+                keyboardType="number-pad"
+                keyboardAppearance="dark"
+                value={dailyStepGoal}
+                onChangeText={setDailyStepGoal}
+              />
+              <ThemedText className="text-[13px] opacity-60">
+                Choose between 1,000 and 100,000 steps.
+              </ThemedText>
+              <AppButton
+                title="Save Step Goal"
+                variant="secondary"
+                disabled={!canSaveDailyStepGoal}
+                onPress={handleSaveDailyStepGoal}
+              />
+            </View>
+
+            <View className="gap-3 rounded-10 bg-surface p-5">
+              <View className="gap-1">
+                <ThemedText type="subtitle">Continuous tracking</ThemedText>
+                <ThemedText className="opacity-60">
+                  {stepStatus.isTrackingEnabled
+                    ? 'Your phone is counting steps even while Workout Tracker is closed.'
+                    : 'Tracking is off. Steps taken while it is disabled are not added later.'}
+                </ThemedText>
+              </View>
+
+              {!stepStatus.isSupported ? (
+                <ThemedText className="opacity-60">
+                  A supported Android phone and native app build are required.
+                </ThemedText>
+              ) : stepStatus.isTrackingEnabled ? (
+                <AppButton
+                  title="Stop Step Tracking"
+                  variant="secondary"
+                  onPress={() => void disableTracking()}
+                />
+              ) : (
+                <AppButton
+                  title="Enable Step Tracking"
+                  icon="activity"
+                  onPress={() => void enableTracking()}
+                />
+              )}
+
+              {notificationPermissionGranted === false ? (
+                <View className="gap-2">
+                  <ThemedText className="text-[13px] opacity-60">
+                    Notification permission is off, so the live count may only appear in Android’s
+                    active-apps controls.
+                  </ThemedText>
+                  <AppButton
+                    title="Open Android Settings"
+                    variant="ghost"
+                    onPress={() => void Linking.openSettings()}
+                  />
+                </View>
+              ) : null}
+
+              {stepTrackerError ? (
+                <ThemedText style={{ color: Palette.danger }}>{stepTrackerError}</ThemedText>
+              ) : null}
+
+              <AppButton
+                title="Clear Step History"
+                variant="danger"
+                disabled={!hasStepHistory}
+                onPress={handleClearStepHistory}
+              />
+            </View>
+          </View>
+        ) : null}
 
         <AppButton title="Save Profile" disabled={!canSave} onPress={handleSave} />
         <AppButton

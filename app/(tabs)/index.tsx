@@ -1,13 +1,18 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { ProgressBar } from '@/components/ui/progress-bar';
 import { Palette } from '@/constants/theme';
+import {
+  DEFAULT_DAILY_STEP_GOAL,
+  useStepTracker,
+} from '@/features/steps/step-tracker-provider';
 import {
   selectActiveWorkoutSession,
   selectExerciseMergeReview,
@@ -28,6 +33,17 @@ export default function HomeScreen() {
   const programs = useAppSelector(selectProgramSummaries);
   const activeSession = useAppSelector(selectActiveWorkoutSession);
   const mergeReview = useAppSelector(selectExerciseMergeReview);
+  const dailyStepGoal =
+    useAppSelector((state) => state.workout.profile?.dailyStepGoal) ??
+    DEFAULT_DAILY_STEP_GOAL;
+  const {
+    todaySteps,
+    status: stepStatus,
+    isLoading: isStepTrackerLoading,
+    error: stepTrackerError,
+    notificationPermissionGranted,
+    enableTracking,
+  } = useStepTracker();
 
   useEffect(() => {
     if (mergeReview.isPending && mergeReview.suggestions.length === 0) {
@@ -57,6 +73,69 @@ export default function HomeScreen() {
         className="flex-1"
         contentContainerClassName="gap-7 px-5 py-8"
         keyboardShouldPersistTaps="handled">
+        {Platform.OS === 'android' ? (
+          <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-row items-center gap-2">
+                <Icon name="activity" size={20} color={Palette.accent} />
+                <ThemedText type="label">Today&apos;s steps</ThemedText>
+              </View>
+              {stepStatus.isTrackingEnabled ? (
+                <View className="flex-row items-center gap-1">
+                  <View className="h-2 w-2 rounded-full bg-accent" />
+                  <ThemedText className="text-[12px] opacity-60">Live</ThemedText>
+                </View>
+              ) : null}
+            </View>
+
+            {isStepTrackerLoading ? (
+              <ThemedText className="opacity-60">Checking step tracker…</ThemedText>
+            ) : !stepStatus.isSupported ? (
+              <View className="gap-3">
+                <ThemedText className="opacity-60">
+                  Continuous step tracking needs a supported Android phone and a fresh native
+                  development or production build.
+                </ThemedText>
+              </View>
+            ) : stepStatus.isTrackingEnabled ? (
+              <>
+                <View className="flex-row items-end justify-between gap-3">
+                  <ThemedText
+                    type="title"
+                    style={{ fontSize: 42, lineHeight: 46, fontVariant: ['tabular-nums'] }}>
+                    {todaySteps.toLocaleString()}
+                  </ThemedText>
+                  <ThemedText className="pb-1 opacity-60">
+                    of {dailyStepGoal.toLocaleString()}
+                  </ThemedText>
+                </View>
+                <ProgressBar progress={todaySteps / dailyStepGoal} />
+                {notificationPermissionGranted === false ? (
+                  <ThemedText className="text-[13px] opacity-60">
+                    Tracking is active, but Android notification permission is off. Enable it in
+                    system settings to see the live count.
+                  </ThemedText>
+                ) : null}
+              </>
+            ) : (
+              <View className="gap-3">
+                <ThemedText className="opacity-60">
+                  Enable once to count steps with your phone while the app is closed. Android will
+                  show an ongoing tracking notification.
+                </ThemedText>
+                <AppButton
+                  title="Enable Step Tracking"
+                  icon="activity"
+                  onPress={() => void enableTracking()}
+                />
+              </View>
+            )}
+
+            {stepTrackerError ? (
+              <ThemedText style={{ color: Palette.danger }}>{stepTrackerError}</ThemedText>
+            ) : null}
+          </View>
+        ) : null}
 
         <AppButton
           title={workoutButtonTitle}

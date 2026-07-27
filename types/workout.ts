@@ -64,6 +64,7 @@ export type BiologicalSex = 'male' | 'female';
 export type UserProfile = {
   bodyweightKg?: number;
   sex?: BiologicalSex;
+  dailyStepGoal?: number;
 };
 
 export type Exercise = {
