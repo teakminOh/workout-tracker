@@ -136,6 +136,11 @@ export type ProgramExercise = {
 
 export type WorkoutSessionStatus = 'active' | 'completed' | 'discarded';
 
+export type WorkoutPausePeriod = {
+  pausedAt: string;
+  resumedAt?: string;
+};
+
 export type WorkoutSession = {
   id: string;
   programId?: string;
@@ -147,6 +152,14 @@ export type WorkoutSession = {
   /** Ordered ad-hoc exercise list for a freestyle (program-less) session. */
   exerciseIds?: string[];
   status: WorkoutSessionStatus;
+  /** Start of the current inactivity window; reset by a logged set or resume. */
+  lastActivityAt?: string;
+  /** Persisted pause spans; a missing `resumedAt` means the workout is paused. */
+  pausePeriods?: WorkoutPausePeriod[];
+  /** Final active-calorie snapshot for workouts completed after estimator launch. */
+  activeCalories?: number;
+  calorieSource?: 'workout_estimate';
+  calorieCalculationVersion?: 1;
   /** Hidden from the History list while still counting in analytics. */
   hiddenFromHistory?: boolean;
   hiddenAt?: string;
@@ -251,6 +264,19 @@ export type RemoveExerciseFromSessionInput = {
 
 export type RepeatWorkoutSessionInput = {
   sessionId: string;
+};
+
+export type FinishWorkoutSessionInput = {
+  activeCalories?: number;
+  endedAt: string;
+};
+
+export type PauseWorkoutSessionInput = {
+  pausedAt: string;
+};
+
+export type ResumeWorkoutSessionInput = {
+  resumedAt: string;
 };
 
 export type CreateWorkoutProgramExerciseInput = {

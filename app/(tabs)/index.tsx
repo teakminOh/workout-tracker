@@ -18,6 +18,7 @@ import {
   selectExerciseMergeReview,
   selectProgramSummaries,
 } from '@/features/workouts/workout-selectors';
+import { isWorkoutPaused } from '@/features/workouts/workout-timing';
 import { EXERCISE_CATALOG_VERSION } from '@/features/workouts/exercise-catalog';
 import {
   completeExerciseCatalogReview,
@@ -66,8 +67,8 @@ export default function HomeScreen() {
 
   const workoutButtonTitle = activeSession
     ? activeSession.workoutDayTemplateId
-      ? `${activeSession.name} · In Progress`
-      : 'Quick Workout · In Progress'
+      ? `${activeSession.name} · ${isWorkoutPaused(activeSession) ? 'Paused' : 'In Progress'}`
+      : `Quick Workout · ${isWorkoutPaused(activeSession) ? 'Paused' : 'In Progress'}`
     : 'Quick Workout';
 
   return (

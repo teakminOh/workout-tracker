@@ -23,9 +23,11 @@ export function WorkoutAnalyticsSummary({
     <View
       style={{ borderCurve: 'continuous' }}
       className={['gap-4 rounded-10 bg-surface p-5', className].filter(Boolean).join(' ')}>
-      <View className="flex-row gap-2">
+      <View className="flex-row flex-wrap gap-x-2 gap-y-4">
         {metrics.map((metric) => (
-          <View key={metric.label} className="flex-1 gap-1">
+          <View
+            key={metric.label}
+            className={metrics.length > 4 ? 'min-w-[30%] flex-1 gap-1' : 'flex-1 gap-1'}>
             <ThemedText
               type="subtitle"
               numberOfLines={1}

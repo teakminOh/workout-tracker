@@ -9,6 +9,10 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
 import { selectActiveWorkoutSession } from '@/features/workouts/workout-selectors';
+import {
+  getWorkoutActiveDurationSeconds,
+  isWorkoutPaused,
+} from '@/features/workouts/workout-timing';
 import { useAppSelector } from '@/store/hooks';
 import type { WorkoutSession } from '@/types/workout';
 import { formatDuration } from '@/utils/workout-formatters';
@@ -39,15 +43,15 @@ function ActiveWorkoutBanner({ session }: { session: WorkoutSession }) {
     return () => clearInterval(timer);
   }, [session.startedAt]);
 
-  const durationSeconds = Math.max(
-    0,
-    Math.floor((now - new Date(session.startedAt).getTime()) / 1000)
-  );
+  const isPaused = isWorkoutPaused(session);
+  const durationSeconds = getWorkoutActiveDurationSeconds(session, now);
 
   return (
     <PressableScale
       accessibilityRole="button"
-      accessibilityLabel={`Resume ${session.name}, in progress`}
+      accessibilityLabel={
+        isPaused ? `Open ${session.name}, paused` : `Resume ${session.name}, in progress`
+      }
       className="flex-row items-center gap-3 border-b border-line bg-raised px-5 py-3"
       onPress={() => router.push('/start-workout' as Href)}>
       <View className="h-9 w-9 items-center justify-center rounded-full bg-accent-soft">
@@ -60,12 +64,12 @@ function ActiveWorkoutBanner({ session }: { session: WorkoutSession }) {
         <ThemedText
           className="text-[13px] opacity-60"
           style={{ fontVariant: ['tabular-nums'] }}>
-          {formatDuration(durationSeconds)} · In progress
+          {formatDuration(durationSeconds)} · {isPaused ? 'Paused' : 'In progress'}
         </ThemedText>
       </View>
       <View className="flex-row items-center gap-1">
         <ThemedText type="defaultSemiBold" style={{ color: Palette.accent }}>
-          Resume
+          {isPaused ? 'Open' : 'Resume'}
         </ThemedText>
         <Icon name="chevron-right" size={18} color={Palette.accent} />
       </View>

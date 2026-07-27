@@ -26,6 +26,11 @@ import { ExercisePicker } from '@/components/workout/exercise-picker';
 import { FocusBreakdown } from '@/components/workout/focus-breakdown';
 import { MuscleGroupBreakdown } from '@/components/workout/muscle-group-breakdown';
 import { Palette } from '@/constants/theme';
+import { calculateWorkoutActiveCalories } from '@/features/workouts/workout-calories';
+import {
+  getWorkoutActiveDurationSeconds,
+  isWorkoutPaused,
+} from '@/features/workouts/workout-timing';
 import {
   selectActiveProgram,
   selectActiveSessionDay,
@@ -49,11 +54,19 @@ import {
   deleteSet,
   finishCurrentWorkout,
   removeExerciseFromActiveSession,
+  resumeCurrentWorkout,
   updateSet,
   updateProfile,
 } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import type { PowerQuality, ProgramExercise, WeightUnit, WorkoutSet } from '@/types/workout';
+import type {
+  Exercise,
+  PowerQuality,
+  ProgramExercise,
+  WeightUnit,
+  WorkoutSession,
+  WorkoutSet,
+} from '@/types/workout';
 import { formatDuration, parseWorkoutNumberInput } from '@/utils/workout-formatters';
 
 const inputTextStyle: TextStyle = {
@@ -166,6 +179,7 @@ type CompletedWorkoutSummary = {
   totalSets: number;
   totalVolume: number;
   durationSeconds: number;
+  activeCalories: number | null;
   personalRecords: SessionPersonalRecord[];
   muscleGroups: MuscleGroupBreakdownItem[];
   focus: TrainingFocusBreakdown;
@@ -193,17 +207,21 @@ const formatNumberInputValue = (value: number) =>
   Number.isInteger(value) ? value.toString() : Number(value.toFixed(2)).toString();
 
 type LiveWorkoutMetricsProps = {
-  lastSetCompletedAt?: string;
+  bodyweightKg?: number;
+  exercises: Record<string, Exercise>;
   plannedTotalSets: number;
-  startedAt: string;
+  session: WorkoutSession;
+  sets: WorkoutSet[];
   totalSets: number;
   totalVolume: number;
 };
 
 function LiveWorkoutMetrics({
-  lastSetCompletedAt,
+  bodyweightKg,
+  exercises,
   plannedTotalSets,
-  startedAt,
+  session,
+  sets,
   totalSets,
   totalVolume,
 }: LiveWorkoutMetricsProps) {
@@ -214,11 +232,22 @@ function LiveWorkoutMetrics({
     return () => clearInterval(timer);
   }, []);
 
-  const durationSeconds = Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 1000));
-  const restSeconds = lastSetCompletedAt
-    ? Math.max(0, Math.floor((now - new Date(lastSetCompletedAt).getTime()) / 1000))
+  const durationSeconds = getWorkoutActiveDurationSeconds(session, now);
+  const restSeconds = totalSets > 0
+    ? Math.max(
+        0,
+        Math.floor((now - new Date(session.lastActivityAt ?? session.startedAt).getTime()) / 1000)
+      )
     : null;
   const sessionProgress = plannedTotalSets > 0 ? totalSets / plannedTotalSets : 0;
+  const activeCalories = calculateWorkoutActiveCalories({
+    bodyweightKg,
+    endedAt: now,
+    exercises,
+    pausePeriods: session.pausePeriods,
+    sets,
+    startedAt: session.startedAt,
+  });
 
   return (
     <WorkoutAnalyticsSummary
@@ -227,15 +256,26 @@ function LiveWorkoutMetrics({
         { label: 'Volume', value: totalVolume },
         { label: 'Time', value: formatDuration(durationSeconds) },
         { label: 'Rest', value: restSeconds !== null ? formatDuration(restSeconds) : '—' },
+        {
+          label: 'Est. calories',
+          value: activeCalories !== null ? `~${activeCalories} kcal` : '—',
+        },
       ]}>
-      {plannedTotalSets > 0 ? (
-        <View className="gap-2">
-          <ProgressBar progress={sessionProgress} />
-          <ThemedText type="label" style={{ alignSelf: 'flex-end' }}>
-            {totalSets}/{plannedTotalSets} target sets
+      <View className="gap-2">
+        {plannedTotalSets > 0 ? (
+          <>
+            <ProgressBar progress={sessionProgress} />
+            <ThemedText type="label" style={{ alignSelf: 'flex-end' }}>
+              {totalSets}/{plannedTotalSets} target sets
+            </ThemedText>
+          </>
+        ) : null}
+        {activeCalories === null ? (
+          <ThemedText className="text-[13px] opacity-60">
+            Add your bodyweight in Profile to estimate calories.
           </ThemedText>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </WorkoutAnalyticsSummary>
   );
 }
@@ -275,6 +315,8 @@ export default function StartWorkoutScreen() {
   const sessionFocus = useAppSelector(selectActiveSessionFocus);
   const exercisesById = useAppSelector((state) => state.workout.exercises);
   const profileBodyweightKg = useAppSelector((state) => state.workout.profile?.bodyweightKg);
+  const activeSessionRef = useRef(activeSession);
+  activeSessionRef.current = activeSession;
 
   const [selectedProgramExerciseId, setSelectedProgramExerciseId] = useState<string | null>(null);
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
@@ -454,7 +496,6 @@ export default function StartWorkoutScreen() {
   const isTimeBasedExercise = selectedTrackingMode === 'time';
   const shouldShowPowerQualityPicker =
     selectedPlannedExercise?.programExercise.trainingGoal === 'power';
-  const lastLoggedSet = activeSets.length > 0 ? activeSets[activeSets.length - 1] : null;
   const plannedTotalSets = plannedExercises.reduce(
     (total, plannedExercise) => total + Math.max(0, plannedExercise.programExercise.targetSets),
     0
@@ -761,20 +802,30 @@ export default function StartWorkoutScreen() {
   };
 
   const completeWorkout = () => {
-    if (!activeSession) {
+    const currentActiveSession = activeSessionRef.current;
+
+    if (!currentActiveSession || isWorkoutPaused(currentActiveSession)) {
       return;
     }
 
+    const endedAt = new Date().toISOString();
+    const activeCalories = calculateWorkoutActiveCalories({
+      bodyweightKg: profileBodyweightKg,
+      endedAt,
+      exercises: exercisesById,
+      pausePeriods: currentActiveSession.pausePeriods,
+      sets: activeSets,
+      startedAt: currentActiveSession.startedAt,
+    });
+
     setCompletedSummary({
-      name: activeSession.name,
+      name: currentActiveSession.name,
       programName: activeProgram?.name ?? 'Program',
       dayName: activeDay?.name,
       totalSets,
       totalVolume,
-      durationSeconds: Math.max(
-        0,
-        Math.floor((Date.now() - new Date(activeSession.startedAt).getTime()) / 1000)
-      ),
+      durationSeconds: getWorkoutActiveDurationSeconds(currentActiveSession, endedAt),
+      activeCalories,
       personalRecords: sessionPersonalRecords,
       muscleGroups: sessionMuscleGroups,
       focus: sessionFocus,
@@ -785,10 +836,19 @@ export default function StartWorkoutScreen() {
     setWeight('');
     setAddedWeight('0');
     setPowerQuality(null);
-    dispatch(finishCurrentWorkout());
+    dispatch(
+      finishCurrentWorkout({
+        activeCalories: activeCalories ?? undefined,
+        endedAt,
+      })
+    );
   };
 
   const exitWorkout = () => {
+    if (activeSessionRef.current && isWorkoutPaused(activeSessionRef.current)) {
+      return;
+    }
+
     setSelectedProgramExerciseId(null);
     setEditingSetId(null);
     setCompletedSummary(null);
@@ -922,8 +982,25 @@ export default function StartWorkoutScreen() {
                 { label: 'Sets', value: completedSummary.totalSets },
                 { label: 'Volume', value: completedSummary.totalVolume },
                 { label: 'Time', value: formatDuration(completedSummary.durationSeconds) },
+                {
+                  label: 'Est. calories',
+                  value:
+                    completedSummary.activeCalories !== null
+                      ? `${completedSummary.activeCalories} kcal`
+                      : '—',
+                },
               ]}
-            />
+            >
+              {completedSummary.activeCalories === null ? (
+                <ThemedText className="text-[13px] opacity-60">
+                  Add your bodyweight in Profile to estimate calories in future workouts.
+                </ThemedText>
+              ) : (
+                <ThemedText className="text-[13px] opacity-60">
+                  Estimated active calories from your logged sets, recovery, and bodyweight.
+                </ThemedText>
+              )}
+            </WorkoutAnalyticsSummary>
 
             <FocusBreakdown focus={completedSummary.focus} />
             <MuscleGroupBreakdown muscleGroups={completedSummary.muscleGroups} />
@@ -959,6 +1036,65 @@ export default function StartWorkoutScreen() {
     );
   }
 
+  if (isWorkoutPaused(activeSession)) {
+    const pausedAt = activeSession.pausePeriods?.at(-1)?.pausedAt ?? new Date().toISOString();
+    const pausedCalories = calculateWorkoutActiveCalories({
+      bodyweightKg: profileBodyweightKg,
+      endedAt: pausedAt,
+      exercises: exercisesById,
+      pausePeriods: activeSession.pausePeriods,
+      sets: activeSets,
+      startedAt: activeSession.startedAt,
+    });
+
+    return (
+      <ThemedView className="flex-1">
+        <Stack.Screen options={{ title: activeSession.name }} />
+        <SafeAreaView edges={['bottom']} className="flex-1">
+          <View className="flex-1 justify-center gap-7 px-5 py-8">
+            <View className="items-center gap-5">
+              <View
+                className="h-20 w-20 items-center justify-center rounded-full"
+                style={{ backgroundColor: Palette.accentSoft }}>
+                <Icon name="pause" size={36} color={Palette.accent} />
+              </View>
+              <View className="items-center gap-2">
+                <ThemedText type="title">Workout paused</ThemedText>
+                <ThemedText className="text-center opacity-60">
+                  No set has been logged for 10 minutes. Workout time and calorie estimation are
+                  paused.
+                </ThemedText>
+              </View>
+            </View>
+
+            <WorkoutAnalyticsSummary
+              metrics={[
+                { label: 'Sets', value: totalSets },
+                { label: 'Volume', value: totalVolume },
+                {
+                  label: 'Time',
+                  value: formatDuration(getWorkoutActiveDurationSeconds(activeSession, pausedAt)),
+                },
+                {
+                  label: 'Est. calories',
+                  value: pausedCalories !== null ? `~${pausedCalories} kcal` : '—',
+                },
+              ]}
+            />
+
+            <AppButton
+              title="Resume Workout"
+              icon="play"
+              onPress={() =>
+                dispatch(resumeCurrentWorkout({ resumedAt: new Date().toISOString() }))
+              }
+            />
+          </View>
+        </SafeAreaView>
+      </ThemedView>
+    );
+  }
+
   return (
     <ThemedView className="flex-1">
       <Stack.Screen options={{ title: activeSession.name }} />
@@ -976,9 +1112,11 @@ export default function StartWorkoutScreen() {
           </ThemedText>
 
           <LiveWorkoutMetrics
-            lastSetCompletedAt={lastLoggedSet?.completedAt}
+            bodyweightKg={profileBodyweightKg}
+            exercises={exercisesById}
             plannedTotalSets={plannedTotalSets}
-            startedAt={activeSession.startedAt}
+            session={activeSession}
+            sets={activeSets}
             totalSets={totalSets}
             totalVolume={totalVolume}
           />

@@ -2,6 +2,10 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import { initialWorkoutState } from '@/features/workouts/seed-data';
 import {
+  getWorkoutAutoPauseTime,
+  isWorkoutPaused,
+} from '@/features/workouts/workout-timing';
+import {
   createId,
   getProgramExerciseFields,
   getVisibleProgramDays,
@@ -23,9 +27,12 @@ import type {
   CreateWorkoutProgramInput,
   DeleteSetInput,
   DeleteWorkoutProgramInput,
+  FinishWorkoutSessionInput,
   MergeExerciseInput,
+  PauseWorkoutSessionInput,
   RemoveExerciseFromSessionInput,
   RepeatWorkoutSessionInput,
+  ResumeWorkoutSessionInput,
   ReorderProgramExercisesInput,
   ReorderWorkoutDaysInput,
   SetExerciseHiddenInput,
@@ -54,6 +61,35 @@ const renumberSessionSets = (state: WorkoutState, session: WorkoutState['workout
     setCounts[setGroupId] = (setCounts[setGroupId] ?? 0) + 1;
     set.setNumber = setCounts[setGroupId];
   });
+};
+
+const pauseIfWorkoutInactivityExpired = (
+  state: WorkoutState,
+  session: WorkoutState['workoutSessions'][string],
+  attemptedAt: string
+) => {
+  if (isWorkoutPaused(session)) {
+    return true;
+  }
+
+  const sessionSets = session.setIds.flatMap((setId) => {
+    const completedAt = state.workoutSets[setId]?.completedAt;
+    return completedAt ? [{ completedAt }] : [];
+  });
+  const autoPauseTime = getWorkoutAutoPauseTime(session, sessionSets);
+  const attemptedTime = new Date(attemptedAt).getTime();
+
+  if (
+    !Number.isFinite(autoPauseTime) ||
+    !Number.isFinite(attemptedTime) ||
+    attemptedTime < autoPauseTime
+  ) {
+    return false;
+  }
+
+  session.pausePeriods ??= [];
+  session.pausePeriods.push({ pausedAt: new Date(autoPauseTime).toISOString() });
+  return true;
 };
 
 const getSessionExerciseIdsInOrder = (
@@ -484,13 +520,15 @@ export const workoutSlice = createSlice({
       }
 
       const sessionId = createId('session');
+      const now = new Date().toISOString();
 
       state.workoutSessions[sessionId] = {
         id: sessionId,
         programId: program.id,
         workoutDayTemplateId: workoutDayTemplate.id,
         name: workoutDayTemplate.name,
-        startedAt: new Date().toISOString(),
+        startedAt: now,
+        lastActivityAt: now,
         setIds: [],
         status: 'active',
       };
@@ -506,11 +544,13 @@ export const workoutSlice = createSlice({
       }
 
       const sessionId = createId('session');
+      const now = new Date().toISOString();
 
       state.workoutSessions[sessionId] = {
         id: sessionId,
         name: 'Quick Workout',
-        startedAt: new Date().toISOString(),
+        startedAt: now,
+        lastActivityAt: now,
         setIds: [],
         exerciseIds: [],
         status: 'active',
@@ -528,11 +568,13 @@ export const workoutSlice = createSlice({
       }
 
       const sessionId = createId('session');
+      const now = new Date().toISOString();
 
       state.workoutSessions[sessionId] = {
         id: sessionId,
         name: source.name,
-        startedAt: new Date().toISOString(),
+        startedAt: now,
+        lastActivityAt: now,
         setIds: [],
         exerciseIds: getSessionExerciseIdsInOrder(source, state),
         status: 'active',
@@ -544,7 +586,11 @@ export const workoutSlice = createSlice({
         ? state.workoutSessions[state.activeWorkoutSessionId]
         : null;
 
-      if (!activeSession || !state.exercises[action.payload.exerciseId]) {
+      if (
+        !activeSession ||
+        pauseIfWorkoutInactivityExpired(state, activeSession, new Date().toISOString()) ||
+        !state.exercises[action.payload.exerciseId]
+      ) {
         return;
       }
 
@@ -564,7 +610,10 @@ export const workoutSlice = createSlice({
         ? state.workoutSessions[state.activeWorkoutSessionId]
         : null;
 
-      if (!activeSession) {
+      if (
+        !activeSession ||
+        pauseIfWorkoutInactivityExpired(state, activeSession, new Date().toISOString())
+      ) {
         return;
       }
 
@@ -593,8 +642,13 @@ export const workoutSlice = createSlice({
         ? state.workoutSessions[state.activeWorkoutSessionId]
         : null;
       const exercise = state.exercises[action.payload.exerciseId];
+      const completedAt = new Date().toISOString();
 
-      if (!activeSession || !exercise) {
+      if (
+        !activeSession ||
+        pauseIfWorkoutInactivityExpired(state, activeSession, completedAt) ||
+        !exercise
+      ) {
         return;
       }
 
@@ -618,7 +672,7 @@ export const workoutSlice = createSlice({
         addedWeight: action.payload.addedWeight,
         unit: exercise.defaultUnit,
         powerQuality: action.payload.powerQuality,
-        completedAt: new Date().toISOString(),
+        completedAt,
         notes: action.payload.notes,
       };
       if (action.payload.durationSeconds !== undefined) {
@@ -627,13 +681,18 @@ export const workoutSlice = createSlice({
         state.workoutSets[setId].reps = action.payload.reps;
       }
       activeSession.setIds.push(setId);
+      activeSession.lastActivityAt = completedAt;
     },
     updateSet(state, action: PayloadAction<UpdateSetInput>) {
       const activeSession = state.activeWorkoutSessionId
         ? state.workoutSessions[state.activeWorkoutSessionId]
         : null;
 
-      if (!activeSession || !activeSession.setIds.includes(action.payload.setId)) {
+      if (
+        !activeSession ||
+        pauseIfWorkoutInactivityExpired(state, activeSession, new Date().toISOString()) ||
+        !activeSession.setIds.includes(action.payload.setId)
+      ) {
         return;
       }
 
@@ -660,7 +719,11 @@ export const workoutSlice = createSlice({
         ? state.workoutSessions[state.activeWorkoutSessionId]
         : null;
 
-      if (!activeSession || !activeSession.setIds.includes(action.payload.setId)) {
+      if (
+        !activeSession ||
+        pauseIfWorkoutInactivityExpired(state, activeSession, new Date().toISOString()) ||
+        !activeSession.setIds.includes(action.payload.setId)
+      ) {
         return;
       }
 
@@ -673,15 +736,20 @@ export const workoutSlice = createSlice({
       if (state.activeWorkoutSessionId) {
         const activeSession = state.workoutSessions[state.activeWorkoutSessionId];
 
-        if (activeSession) {
+        if (
+          activeSession &&
+          !pauseIfWorkoutInactivityExpired(state, activeSession, new Date().toISOString())
+        ) {
           activeSession.status = 'discarded';
           activeSession.endedAt = new Date().toISOString();
+        } else if (activeSession) {
+          return;
         }
       }
 
       state.activeWorkoutSessionId = null;
     },
-    finishCurrentWorkout(state) {
+    finishCurrentWorkout(state, action: PayloadAction<FinishWorkoutSessionInput>) {
       if (!state.activeWorkoutSessionId) {
         return;
       }
@@ -693,9 +761,64 @@ export const workoutSlice = createSlice({
         return;
       }
 
+      if (
+        pauseIfWorkoutInactivityExpired(state, activeSession, action.payload.endedAt)
+      ) {
+        return;
+      }
+
       activeSession.status = 'completed';
-      activeSession.endedAt = new Date().toISOString();
+      activeSession.endedAt = action.payload.endedAt;
+      if (
+        action.payload.activeCalories !== undefined &&
+        Number.isFinite(action.payload.activeCalories)
+      ) {
+        activeSession.activeCalories = Math.max(0, Math.round(action.payload.activeCalories));
+        activeSession.calorieSource = 'workout_estimate';
+        activeSession.calorieCalculationVersion = 1;
+      }
       state.activeWorkoutSessionId = null;
+    },
+    pauseCurrentWorkout(state, action: PayloadAction<PauseWorkoutSessionInput>) {
+      const activeSession = state.activeWorkoutSessionId
+        ? state.workoutSessions[state.activeWorkoutSessionId]
+        : null;
+
+      if (!activeSession || activeSession.status !== 'active' || isWorkoutPaused(activeSession)) {
+        return;
+      }
+
+      const pausedAt = new Date(action.payload.pausedAt).getTime();
+      const lastActivityAt = new Date(
+        activeSession.lastActivityAt ?? activeSession.startedAt
+      ).getTime();
+
+      if (!Number.isFinite(pausedAt) || pausedAt < lastActivityAt) {
+        return;
+      }
+
+      activeSession.pausePeriods ??= [];
+      activeSession.pausePeriods.push({ pausedAt: action.payload.pausedAt });
+    },
+    resumeCurrentWorkout(state, action: PayloadAction<ResumeWorkoutSessionInput>) {
+      const activeSession = state.activeWorkoutSessionId
+        ? state.workoutSessions[state.activeWorkoutSessionId]
+        : null;
+      const latestPause = activeSession?.pausePeriods?.at(-1);
+
+      if (!activeSession || !latestPause || latestPause.resumedAt) {
+        return;
+      }
+
+      const resumedAt = new Date(action.payload.resumedAt).getTime();
+      const pausedAt = new Date(latestPause.pausedAt).getTime();
+
+      if (!Number.isFinite(resumedAt) || resumedAt < pausedAt) {
+        return;
+      }
+
+      latestPause.resumedAt = action.payload.resumedAt;
+      activeSession.lastActivityAt = action.payload.resumedAt;
     },
     restoreWorkoutState(_state, action: PayloadAction<WorkoutState>) {
       // Replace the whole slice with a previously captured snapshot. Used to
@@ -1030,7 +1153,9 @@ export const {
   markAchievementsEarned,
   mergeExercise,
   removeExerciseFromActiveSession,
+  pauseCurrentWorkout,
   repeatWorkoutSession,
+  resumeCurrentWorkout,
   reorderProgramExercises,
   reorderWorkoutDays,
   resetAnalytics,

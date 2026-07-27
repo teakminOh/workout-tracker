@@ -10,6 +10,7 @@ import {
   selectProgramById,
   selectProgramEditorDaysByProgramId,
 } from '@/features/workouts/workout-selectors';
+import { isWorkoutPaused } from '@/features/workouts/workout-timing';
 import {
   clearCurrentWorkout,
   deleteWorkoutProgram,
@@ -46,6 +47,11 @@ export default function ProgramScreen() {
     };
 
     if (activeSession?.status === 'active') {
+      if (isWorkoutPaused(activeSession)) {
+        goToWorkout();
+        return;
+      }
+
       // Already in this day's workout — resume it without discarding logged sets.
       if (activeSession.workoutDayTemplateId === workoutDayTemplateId) {
         goToWorkout();

@@ -105,6 +105,9 @@ export default function SessionDetailScreen() {
             { label: 'Sets', value: session.totalSets },
             { label: 'Volume', value: session.totalVolume },
             { label: 'Time', value: formatDuration(session.durationSeconds) },
+            ...(session.activeCalories !== undefined
+              ? [{ label: 'Est. calories', value: `${session.activeCalories} kcal` }]
+              : []),
           ]}
         />
 

@@ -92,6 +92,7 @@ export type ProgramWeekSummary = {
 };
 
 export type CompletedWorkoutSummary = {
+  activeCalories?: number;
   id: string;
   name: string;
   dateLabel: string;
@@ -2025,6 +2026,7 @@ export type SessionDetail = {
   totalSets: number;
   totalVolume: number;
   durationSeconds: number;
+  activeCalories?: number;
   isFreestyle: boolean;
   exercises: SessionExerciseGroup[];
   muscleGroups: MuscleGroupBreakdownItem[];
@@ -2211,6 +2213,7 @@ export const selectWorkoutHistory = createSelector(
           sets: summary.sets,
           volume: summary.volume,
           durationSeconds: summary.durationSeconds,
+          activeCalories: session.activeCalories,
           isFreestyle: !session.workoutDayTemplateId,
         };
       });
@@ -2244,6 +2247,7 @@ export const selectSessionDetailById = createSelector(
       totalSets: summary.sets,
       totalVolume: summary.volume,
       durationSeconds: summary.durationSeconds,
+      activeCalories: session.activeCalories,
       isFreestyle: !session.workoutDayTemplateId,
       exercises: getSessionExerciseGroups(sets, exercises),
       muscleGroups: getMuscleGroupBreakdown(sets, exercises),

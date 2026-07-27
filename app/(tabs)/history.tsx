@@ -108,6 +108,9 @@ export default function HistoryScreen() {
                   { label: 'Sets', value: `${workout.sets}` },
                   { label: 'Volume', value: `${workout.volume}` },
                   { label: 'Time', value: formatDuration(workout.durationSeconds) },
+                  ...(workout.activeCalories !== undefined
+                    ? [{ label: 'Est. calories', value: `${workout.activeCalories} kcal` }]
+                    : []),
                 ].map((metric) => (
                   <View key={metric.label} className="flex-1 gap-0.5">
                     <ThemedText

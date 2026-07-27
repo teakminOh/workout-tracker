@@ -1,4 +1,5 @@
 import type { ProgramExercise, WorkoutProgram, WorkoutSession, WorkoutSet, WorkoutState } from '@/types/workout';
+import { getWorkoutActiveDurationSeconds } from '@/features/workouts/workout-timing';
 
 export type WorkoutSetSummaryItem = Pick<
   WorkoutSet,
@@ -12,10 +13,7 @@ export const getSessionDurationSeconds = (session: WorkoutSession) => {
     return 0;
   }
 
-  return Math.max(
-    0,
-    Math.floor((new Date(session.endedAt).getTime() - new Date(session.startedAt).getTime()) / 1000)
-  );
+  return getWorkoutActiveDurationSeconds(session, session.endedAt);
 };
 
 export const getSessionSets = (session: WorkoutSession, workoutSets: WorkoutState['workoutSets']) =>
