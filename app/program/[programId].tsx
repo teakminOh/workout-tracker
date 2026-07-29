@@ -5,6 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import {
   selectActiveWorkoutSession,
   selectProgramById,
@@ -103,24 +104,27 @@ export default function ProgramScreen() {
 
   if (!program) {
     return (
-      <ThemedView className="flex-1 px-5 py-10">
-        <View className="flex-1 justify-center gap-6">
-          <View className="gap-3">
-            <ThemedText type="title">Program not found</ThemedText>
-            <ThemedText className="opacity-60">Choose a saved program from Home.</ThemedText>
+      <ThemedView className="flex-1">
+        <BottomSafeAreaView>
+          <View className="flex-1 justify-center gap-6 px-5 py-10">
+            <View className="gap-3">
+              <ThemedText type="title">Program not found</ThemedText>
+              <ThemedText className="opacity-60">Choose a saved program from Home.</ThemedText>
+            </View>
+            <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
           </View>
-          <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
-        </View>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
 
   return (
     <ThemedView className="flex-1">
-      <ScrollView
-        className="flex-1"
-        contentContainerClassName="gap-7 px-5 py-8"
-        showsVerticalScrollIndicator={false}>
+      <BottomSafeAreaView>
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-7 px-5 py-8"
+          showsVerticalScrollIndicator={false}>
         <View className="gap-2">
           <ThemedText type="title">{program.name}</ThemedText>
           <ThemedText className="opacity-60">
@@ -142,21 +146,22 @@ export default function ProgramScreen() {
           <AppButton title="Delete Program" variant="danger" onPress={handleDeleteProgram} />
         </View>
 
-        <View className="gap-3">
-          <ThemedText type="label">Days</ThemedText>
-          {editorDays.map(({ day, exercises }) => (
-            <View key={day.id} style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
-              <View className="gap-1">
-                <ThemedText type="subtitle">{day.name}</ThemedText>
-                <ThemedText className="opacity-60">
-                  {exercises.length} {exercises.length === 1 ? 'exercise' : 'exercises'}
-                </ThemedText>
+          <View className="gap-3">
+            <ThemedText type="label">Days</ThemedText>
+            {editorDays.map(({ day, exercises }) => (
+              <View key={day.id} style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+                <View className="gap-1">
+                  <ThemedText type="subtitle">{day.name}</ThemedText>
+                  <ThemedText className="opacity-60">
+                    {exercises.length} {exercises.length === 1 ? 'exercise' : 'exercises'}
+                  </ThemedText>
+                </View>
+                <AppButton title="Start Workout" onPress={() => handleStartDay(day.id)} />
               </View>
-              <AppButton title="Start Workout" onPress={() => handleStartDay(day.id)} />
-            </View>
-          ))}
-        </View>
-      </ScrollView>
+            ))}
+          </View>
+        </ScrollView>
+      </BottomSafeAreaView>
     </ThemedView>
   );
 }

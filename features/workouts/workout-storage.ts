@@ -5,6 +5,7 @@ import {
   PERSONAL_EXERCISE_CATALOG,
   PERSONAL_EXERCISE_IDS,
 } from '@/features/workouts/exercise-catalog';
+import { backfillRecentQuickWorkoutNames } from '@/features/workouts/workout-name';
 import {
   hasStoredRecoveryData,
   isRecord,
@@ -158,6 +159,7 @@ export function migrateWorkoutState(state: WorkoutState): WorkoutState {
 
   state.exerciseCatalogReviewVersion ??= 0;
   state.dismissedExerciseMergePairs ??= [];
+  backfillRecentQuickWorkoutNames(state);
 
   return state;
 }

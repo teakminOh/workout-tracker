@@ -7,6 +7,7 @@ import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
 import { AppTextInput } from '@/components/ui/app-text-input';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
 import { EXERCISE_CATALOG_VERSION } from '@/features/workouts/exercise-catalog';
@@ -106,9 +107,10 @@ export default function MergeExercisesScreen() {
     return (
       <ThemedView className="flex-1">
         <Stack.Screen options={{ title: 'Choose Built-in Exercise' }} />
-        <ScrollView
-          contentContainerClassName="gap-5 px-5 py-8"
-          keyboardShouldPersistTaps="handled">
+        <BottomSafeAreaView>
+          <ScrollView
+            contentContainerClassName="gap-5 px-5 py-8"
+            keyboardShouldPersistTaps="handled">
           <View className="gap-2">
             <ThemedText type="title">Merge {manualSource?.name ?? 'exercise'}</ThemedText>
             <ThemedText className="opacity-60">
@@ -127,24 +129,25 @@ export default function MergeExercisesScreen() {
               {manualCounts.programSlotCount} program slots will be preserved
             </ThemedText>
           ) : null}
-          <View className="gap-2">
-            {filteredBuiltIns.map((exercise) => (
-              <PressableScale
-                key={exercise.id}
-                style={cardStyle}
-                className="flex-row items-center justify-between gap-3 rounded-10 bg-surface p-4"
-                onPress={() =>
-                  manualSource &&
-                  confirmMerge(manualSource, exercise, manualCounts ?? undefined)
-                }>
-                <ThemedText type="defaultSemiBold" className="flex-1">
-                  {exercise.name}
-                </ThemedText>
-                <ThemedText style={{ color: Palette.accent }}>Merge</ThemedText>
-              </PressableScale>
-            ))}
-          </View>
-        </ScrollView>
+            <View className="gap-2">
+              {filteredBuiltIns.map((exercise) => (
+                <PressableScale
+                  key={exercise.id}
+                  style={cardStyle}
+                  className="flex-row items-center justify-between gap-3 rounded-10 bg-surface p-4"
+                  onPress={() =>
+                    manualSource &&
+                    confirmMerge(manualSource, exercise, manualCounts ?? undefined)
+                  }>
+                  <ThemedText type="defaultSemiBold" className="flex-1">
+                    {exercise.name}
+                  </ThemedText>
+                  <ThemedText style={{ color: Palette.accent }}>Merge</ThemedText>
+                </PressableScale>
+              ))}
+            </View>
+          </ScrollView>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
@@ -153,16 +156,21 @@ export default function MergeExercisesScreen() {
 
   if (!suggestion) {
     return (
-      <ThemedView className="flex-1 items-center justify-center gap-4 px-5">
-        <ThemedText type="title">Review complete</ThemedText>
-        <AppButton title="Done" onPress={() => router.back()} />
+      <ThemedView className="flex-1">
+        <BottomSafeAreaView>
+          <View className="flex-1 items-center justify-center gap-4 px-5">
+            <ThemedText type="title">Review complete</ThemedText>
+            <AppButton title="Done" onPress={() => router.back()} />
+          </View>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
 
   return (
     <ThemedView className="flex-1">
-      <ScrollView contentContainerClassName="gap-6 px-5 py-8">
+      <BottomSafeAreaView>
+        <ScrollView contentContainerClassName="gap-6 px-5 py-8">
         <View className="gap-2">
           <ThemedText type="title">Possible duplicate</ThemedText>
           <ThemedText className="opacity-60">
@@ -195,20 +203,21 @@ export default function MergeExercisesScreen() {
           title="Merge and preserve history"
           onPress={() => confirmMerge(suggestion.source, suggestion.target, suggestion)}
         />
-        <AppButton
-          title="Keep separate"
-          variant="secondary"
-          onPress={() => {
-            dispatch(
-              dismissExerciseMergeSuggestion({
-                sourceExerciseId: suggestion.source.id,
-                targetExerciseId: suggestion.target.id,
-              })
-            );
-            finishReviewIfLast();
-          }}
-        />
-      </ScrollView>
+          <AppButton
+            title="Keep separate"
+            variant="secondary"
+            onPress={() => {
+              dispatch(
+                dismissExerciseMergeSuggestion({
+                  sourceExerciseId: suggestion.source.id,
+                  targetExerciseId: suggestion.target.id,
+                })
+              );
+              finishReviewIfLast();
+            }}
+          />
+        </ScrollView>
+      </BottomSafeAreaView>
     </ThemedView>
   );
 }

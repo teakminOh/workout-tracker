@@ -7,6 +7,7 @@ import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
 import { AppTextInput } from '@/components/ui/app-text-input';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { ExercisePicker } from '@/components/workout/exercise-picker';
@@ -388,14 +389,16 @@ export default function EditProgramScreen() {
 
   if (!program) {
     return (
-      <ThemedView className="flex-1 px-5 py-10">
-        <View className="flex-1 justify-center gap-6">
-          <View className="gap-3">
-            <ThemedText type="title">Program not found</ThemedText>
-            <ThemedText className="opacity-60">Choose a saved program from Home.</ThemedText>
+      <ThemedView className="flex-1">
+        <BottomSafeAreaView>
+          <View className="flex-1 justify-center gap-6 px-5 py-10">
+            <View className="gap-3">
+              <ThemedText type="title">Program not found</ThemedText>
+              <ThemedText className="opacity-60">Choose a saved program from Home.</ThemedText>
+            </View>
+            <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
           </View>
-          <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
-        </View>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
@@ -418,13 +421,14 @@ export default function EditProgramScreen() {
           ),
         }}
       />
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.select({ ios: 'padding', default: undefined })}>
-        <ScrollView
+      <BottomSafeAreaView>
+        <KeyboardAvoidingView
           className="flex-1"
-          contentContainerClassName="gap-7 px-5 py-8"
-          keyboardShouldPersistTaps="handled">
+          behavior={Platform.select({ ios: 'padding', default: undefined })}>
+          <ScrollView
+            className="flex-1"
+            contentContainerClassName="gap-7 px-5 py-8"
+            keyboardShouldPersistTaps="handled">
           <View className="gap-3">
             <ThemedText type="title">Edit Program</ThemedText>
             <AppTextInput
@@ -564,8 +568,9 @@ export default function EditProgramScreen() {
           <View className="gap-3 pb-8">
             <AppButton title="Save" onPress={handleSave} />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </BottomSafeAreaView>
 
       <ExercisePicker
         visible={pickerTarget !== null}

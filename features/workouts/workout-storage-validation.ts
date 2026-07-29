@@ -273,6 +273,7 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
     (value.earnedAchievementIds === undefined ||
       isStringArray(value.earnedAchievementIds)) &&
     isOptionalFiniteNumber(value.exerciseCatalogReviewVersion) &&
+    isOptionalFiniteNumber(value.quickWorkoutNamingVersion) &&
     (value.dismissedExerciseMergePairs === undefined ||
       isStringArray(value.dismissedExerciseMergePairs))
   );

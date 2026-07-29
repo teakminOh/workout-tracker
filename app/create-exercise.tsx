@@ -7,6 +7,7 @@ import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
 import { AppTextInput } from '@/components/ui/app-text-input';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
@@ -243,7 +244,8 @@ export default function CreateExerciseScreen() {
     return (
       <ThemedView className="flex-1">
         <Stack.Screen options={{ title: existing.name }} />
-        <ScrollView contentContainerClassName="gap-7 px-5 py-8">
+        <BottomSafeAreaView>
+          <ScrollView contentContainerClassName="gap-7 px-5 py-8">
           <View className="gap-2">
             <ThemedText type="title">{existing.name}</ThemedText>
             <ThemedText className="opacity-60">
@@ -270,15 +272,16 @@ export default function CreateExerciseScreen() {
             </ThemedText>
           </View>
 
-          <AppButton
-            title="Hide Exercise"
-            variant="ghost"
-            onPress={() => {
-              dispatch(setExerciseHidden({ exerciseId: existing.id, isHidden: true }));
-              router.back();
-            }}
-          />
-        </ScrollView>
+            <AppButton
+              title="Hide Exercise"
+              variant="ghost"
+              onPress={() => {
+                dispatch(setExerciseHidden({ exerciseId: existing.id, isHidden: true }));
+                router.back();
+              }}
+            />
+          </ScrollView>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
@@ -299,13 +302,14 @@ export default function CreateExerciseScreen() {
           ),
         }}
       />
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.select({ ios: 'padding', default: undefined })}>
-        <ScrollView
+      <BottomSafeAreaView>
+        <KeyboardAvoidingView
           className="flex-1"
-          contentContainerClassName="gap-7 px-5 py-8"
-          keyboardShouldPersistTaps="handled">
+          behavior={Platform.select({ ios: 'padding', default: undefined })}>
+          <ScrollView
+            className="flex-1"
+            contentContainerClassName="gap-7 px-5 py-8"
+            keyboardShouldPersistTaps="handled">
           <View className="gap-3">
             <ThemedText type="title">{existing ? 'Edit Exercise' : 'New Exercise'}</ThemedText>
             <AppTextInput placeholder="Exercise name" value={name} onChangeText={setName} />
@@ -409,8 +413,9 @@ export default function CreateExerciseScreen() {
               }
             />
           ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </BottomSafeAreaView>
     </ThemedView>
   );
 }

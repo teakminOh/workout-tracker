@@ -11,12 +11,12 @@ import {
   type TextStyle,
 } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -27,6 +27,7 @@ import { FocusBreakdown } from '@/components/workout/focus-breakdown';
 import { MuscleGroupBreakdown } from '@/components/workout/muscle-group-breakdown';
 import { Palette } from '@/constants/theme';
 import { calculateWorkoutActiveCalories } from '@/features/workouts/workout-calories';
+import { inferQuickWorkoutName } from '@/features/workouts/workout-name';
 import {
   getWorkoutActiveDurationSeconds,
   isWorkoutPaused,
@@ -817,9 +818,13 @@ export default function StartWorkoutScreen() {
       sets: activeSets,
       startedAt: currentActiveSession.startedAt,
     });
+    const inferredName = currentActiveSession.workoutDayTemplateId
+      ? undefined
+      : inferQuickWorkoutName(activeSets, exercisesById);
+    const completedName = inferredName ?? currentActiveSession.name;
 
     setCompletedSummary({
-      name: currentActiveSession.name,
+      name: completedName,
       programName: activeProgram?.name ?? 'Program',
       dayName: activeDay?.name,
       totalSets,
@@ -840,6 +845,7 @@ export default function StartWorkoutScreen() {
       finishCurrentWorkout({
         activeCalories: activeCalories ?? undefined,
         endedAt,
+        inferredName,
       })
     );
   };
@@ -928,7 +934,7 @@ export default function StartWorkoutScreen() {
     return (
       <ThemedView className="flex-1">
         <Stack.Screen options={{ title: completedSummary.name }} />
-        <SafeAreaView edges={['bottom']} className="flex-1">
+        <BottomSafeAreaView>
           <ScrollView
             contentInsetAdjustmentBehavior="automatic"
             contentContainerClassName="flex-grow justify-center gap-7 px-5 py-8">
@@ -1013,7 +1019,7 @@ export default function StartWorkoutScreen() {
               }}
             />
           </ScrollView>
-        </SafeAreaView>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
@@ -1022,16 +1028,18 @@ export default function StartWorkoutScreen() {
     return (
       <ThemedView className="flex-1">
         <Stack.Screen options={{ title: 'Workout' }} />
-        <View className="flex-1 justify-center gap-6 px-5 py-10">
-          <View className="gap-2">
-            <ThemedText type="title">No Active Workout</ThemedText>
-            <ThemedText className="opacity-60">
-              Choose a workout from Home before logging sets.
-            </ThemedText>
-          </View>
+        <BottomSafeAreaView>
+          <View className="flex-1 justify-center gap-6 px-5 py-10">
+            <View className="gap-2">
+              <ThemedText type="title">No Active Workout</ThemedText>
+              <ThemedText className="opacity-60">
+                Choose a workout from Home before logging sets.
+              </ThemedText>
+            </View>
 
-          <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
-        </View>
+            <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
+          </View>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
@@ -1050,7 +1058,7 @@ export default function StartWorkoutScreen() {
     return (
       <ThemedView className="flex-1">
         <Stack.Screen options={{ title: activeSession.name }} />
-        <SafeAreaView edges={['bottom']} className="flex-1">
+        <BottomSafeAreaView>
           <View className="flex-1 justify-center gap-7 px-5 py-8">
             <View className="items-center gap-5">
               <View
@@ -1090,7 +1098,7 @@ export default function StartWorkoutScreen() {
               }
             />
           </View>
-        </SafeAreaView>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
@@ -1098,13 +1106,14 @@ export default function StartWorkoutScreen() {
   return (
     <ThemedView className="flex-1">
       <Stack.Screen options={{ title: activeSession.name }} />
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.select({ ios: 'padding', default: undefined })}>
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerClassName="gap-7 px-5 pb-12 pt-4"
-          keyboardShouldPersistTaps="handled">
+      <BottomSafeAreaView>
+        <KeyboardAvoidingView
+          className="flex-1"
+          behavior={Platform.select({ ios: 'padding', default: undefined })}>
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerClassName="gap-7 px-5 pb-12 pt-4"
+            keyboardShouldPersistTaps="handled">
           <ThemedText className="opacity-60">
             {activeDay
               ? `${activeProgram?.name ?? 'Program'} · ${activeDay.name}`
@@ -1477,8 +1486,9 @@ export default function StartWorkoutScreen() {
               onPress={handleExitWorkout}
             />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </BottomSafeAreaView>
 
       <ExercisePicker
         visible={pickerVisible}

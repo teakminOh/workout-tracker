@@ -5,6 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { WorkoutAnalyticsSummary } from '@/components/workout/analytics-summary';
@@ -40,13 +41,15 @@ export default function SessionDetailScreen() {
     return (
       <ThemedView className="flex-1">
         <Stack.Screen options={{ title: 'Workout' }} />
-        <View className="flex-1 justify-center gap-6 px-5 py-10">
-          <View className="gap-2">
-            <ThemedText type="title">Workout not found</ThemedText>
-            <ThemedText className="opacity-60">It may have been removed.</ThemedText>
+        <BottomSafeAreaView>
+          <View className="flex-1 justify-center gap-6 px-5 py-10">
+            <View className="gap-2">
+              <ThemedText type="title">Workout not found</ThemedText>
+              <ThemedText className="opacity-60">It may have been removed.</ThemedText>
+            </View>
+            <AppButton title="Back to History" onPress={() => router.replace('/history' as Href)} />
           </View>
-          <AppButton title="Back to History" onPress={() => router.replace('/history' as Href)} />
-        </View>
+        </BottomSafeAreaView>
       </ThemedView>
     );
   }
@@ -88,10 +91,11 @@ export default function SessionDetailScreen() {
   return (
     <ThemedView className="flex-1">
       <Stack.Screen options={{ title: session.name }} />
-      <ScrollView
-        className="flex-1"
-        contentContainerClassName="gap-7 px-5 py-8"
-        showsVerticalScrollIndicator={false}>
+      <BottomSafeAreaView>
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-7 px-5 py-8"
+          showsVerticalScrollIndicator={false}>
         <View className="gap-1">
           <ThemedText type="title">{session.name}</ThemedText>
           <ThemedText className="opacity-60">
@@ -167,8 +171,9 @@ export default function SessionDetailScreen() {
           )}
         </View>
 
-        <AppButton title="Repeat Workout" icon="repeat" onPress={handleRepeat} />
-      </ScrollView>
+          <AppButton title="Repeat Workout" icon="repeat" onPress={handleRepeat} />
+        </ScrollView>
+      </BottomSafeAreaView>
     </ThemedView>
   );
 }

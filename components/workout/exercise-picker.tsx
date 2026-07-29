@@ -1,11 +1,11 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Icon } from '@/components/ui/icon';
 import { AppTextInput } from '@/components/ui/app-text-input';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
+import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
 import {
@@ -97,7 +97,7 @@ export function ExercisePicker({ visible, onSelect, onClose }: ExercisePickerPro
           style={cardStyle}
           className="h-[80%] rounded-t-10 bg-surface"
           onPress={(event) => event.stopPropagation()}>
-          <SafeAreaView edges={['bottom']} className="flex-1">
+          <BottomSafeAreaView>
             <View className="flex-1 gap-4 p-5">
               <View className="flex-row items-center justify-between gap-3">
                 <ThemedText type="subtitle">Choose exercise</ThemedText>
@@ -145,7 +145,7 @@ export function ExercisePicker({ visible, onSelect, onClose }: ExercisePickerPro
                 </ThemedText>
               </PressableScale>
             </View>
-          </SafeAreaView>
+          </BottomSafeAreaView>
         </Pressable>
       </Pressable>
     </Modal>

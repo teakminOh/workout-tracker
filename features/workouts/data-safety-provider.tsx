@@ -12,6 +12,7 @@ import { AppState, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { Palette } from '@/constants/theme';
 import { useStepTracker } from '@/features/steps/step-tracker-provider';
 import { replaceSensorHistory } from '@/modules/step-tracker';
@@ -203,43 +204,45 @@ export function DataSafetyGate({ children }: PropsWithChildren) {
   };
 
   return (
-    <View className="flex-1 justify-center gap-6 bg-bg px-5 py-10">
-      <View className="gap-2">
-        <ThemedText type="title">Your data needs recovery</ThemedText>
-        <ThemedText className="opacity-60">{blockingError}</ThemedText>
-        <ThemedText className="opacity-60">
-          Automatic saving is disabled so the damaged copy cannot be overwritten.
-        </ThemedText>
+    <BottomSafeAreaView>
+      <View className="flex-1 justify-center gap-6 px-5 py-10">
+        <View className="gap-2">
+          <ThemedText type="title">Your data needs recovery</ThemedText>
+          <ThemedText className="opacity-60">{blockingError}</ThemedText>
+          <ThemedText className="opacity-60">
+            Automatic saving is disabled so the damaged copy cannot be overwritten.
+          </ThemedText>
+        </View>
+        {message ? <ThemedText style={{ color: Palette.danger }}>{message}</ThemedText> : null}
+        <AppButton
+          title="Restore Backup File"
+          disabled={isWorking}
+          onPress={() => void handleRestore()}
+        />
+        <AppButton
+          title="Retry Local Recovery"
+          variant="secondary"
+          disabled={isWorking}
+          onPress={() => void retryLoad()}
+        />
+        <AppButton
+          title="Start Fresh"
+          variant="danger"
+          disabled={isWorking}
+          onPress={() =>
+            showDialog({
+              title: 'Start with empty data?',
+              message:
+                'Only do this if you have no usable backup. The damaged local data will be replaced.',
+              buttons: [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Start Fresh', style: 'destructive', onPress: () => void startFresh() },
+              ],
+            })
+          }
+        />
       </View>
-      {message ? <ThemedText style={{ color: Palette.danger }}>{message}</ThemedText> : null}
-      <AppButton
-        title="Restore Backup File"
-        disabled={isWorking}
-        onPress={() => void handleRestore()}
-      />
-      <AppButton
-        title="Retry Local Recovery"
-        variant="secondary"
-        disabled={isWorking}
-        onPress={() => void retryLoad()}
-      />
-      <AppButton
-        title="Start Fresh"
-        variant="danger"
-        disabled={isWorking}
-        onPress={() =>
-          showDialog({
-            title: 'Start with empty data?',
-            message:
-              'Only do this if you have no usable backup. The damaged local data will be replaced.',
-            buttons: [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Start Fresh', style: 'destructive', onPress: () => void startFresh() },
-            ],
-          })
-        }
-      />
-    </View>
+    </BottomSafeAreaView>
   );
 }
 

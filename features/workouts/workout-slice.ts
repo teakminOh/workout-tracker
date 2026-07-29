@@ -770,6 +770,9 @@ export const workoutSlice = createSlice({
 
       activeSession.status = 'completed';
       activeSession.endedAt = action.payload.endedAt;
+      if (!activeSession.workoutDayTemplateId && action.payload.inferredName?.trim()) {
+        activeSession.name = action.payload.inferredName.trim();
+      }
       if (
         action.payload.activeCalories !== undefined &&
         Number.isFinite(action.payload.activeCalories)

@@ -1,9 +1,8 @@
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { LineChart } from 'react-native-gifted-charts';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StepTrendCard } from '@/components/steps/step-trend-card';
 import { ActiveCaloriesTrendCard } from '@/components/activity/active-calories-trend-card';
@@ -12,13 +11,18 @@ import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
 import { AppTextInput } from '@/components/ui/app-text-input';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { AchievementBadge } from '@/components/workout/achievement-badge';
 import { WorkoutAnalyticsSummary } from '@/components/workout/analytics-summary';
+import { FocusBreakdown } from '@/components/workout/focus-breakdown';
+import { MuscleGroupBreakdown } from '@/components/workout/muscle-group-breakdown';
+import { WorkoutFrequencyChart } from '@/components/workout/workout-frequency-chart';
 import { Palette } from '@/constants/theme';
 import {
   selectAchievements,
+  selectAllCompletedSessions,
   selectExerciseTrend,
   selectExercisesWithHistory,
   selectPersonalRecords,
@@ -29,13 +33,24 @@ import {
   type ExerciseTrendPoint,
   type PersonalRecordKind,
 } from '@/features/workouts/workout-selectors';
+import {
+  calculateWorkoutRangeAnalytics,
+  filterPointsToWorkoutRange,
+  isWorkoutAnalyticsRange,
+  WORKOUT_ANALYTICS_RANGES,
+  type WorkoutAnalyticsRange,
+  type WorkoutRangeAnalytics,
+} from '@/features/workouts/workout-range-analytics';
+import {
+  getDateForLocalDay,
+  useCurrentLocalDay,
+} from '@/features/workouts/use-current-local-day';
 import { markAchievementsEarned, resetAnalytics } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import type { TrainingGoal, WeightUnit } from '@/types/workout';
+import { formatDuration } from '@/utils/workout-formatters';
 
 const cardStyle = { borderCurve: 'continuous' } as const;
-const SQUARE = 13;
-const SQUARE_GAP = 3;
 const EMPTY_TREND: ExerciseTrendPoint[] = [];
 const backdropStyle = { backgroundColor: 'rgba(0, 0, 0, 0.6)' } as const;
 
@@ -58,6 +73,13 @@ const trendByCategory: Record<
   hypertrophy: { title: 'Volume', select: (point) => point.volume },
   power: { title: 'Max weight', select: (point) => point.maxWeight },
   untracked: null,
+};
+
+const rangeLabels: Record<WorkoutAnalyticsRange, string> = {
+  '7d': '7D',
+  '30d': '30D',
+  '1y': '1Y',
+  all: 'All',
 };
 
 function TrendExercisePicker({
@@ -98,7 +120,7 @@ function TrendExercisePicker({
           style={cardStyle}
           className="h-[80%] rounded-t-10 bg-surface"
           onPress={(event) => event.stopPropagation()}>
-          <SafeAreaView edges={['bottom']} className="flex-1">
+          <BottomSafeAreaView>
             <View className="flex-1 gap-4 p-5">
               <View className="flex-row items-center justify-between gap-3">
                 <ThemedText type="subtitle">Choose exercise</ThemedText>
@@ -157,19 +179,11 @@ function TrendExercisePicker({
                 ) : null}
               </ScrollView>
             </View>
-          </SafeAreaView>
+          </BottomSafeAreaView>
         </Pressable>
       </Pressable>
     </Modal>
   );
-}
-
-function chunkWeeks<T>(items: T[]): T[][] {
-  const weeks: T[][] = [];
-  for (let i = 0; i < items.length; i += 7) {
-    weeks.push(items.slice(i, i + 7));
-  }
-  return weeks;
 }
 
 function chunkPairs<T>(items: T[]): T[][] {
@@ -178,14 +192,6 @@ function chunkPairs<T>(items: T[]): T[][] {
     pairs.push(items.slice(i, i + 2));
   }
   return pairs;
-}
-
-function squareColor(count: number, isFuture: boolean) {
-  if (isFuture || count <= 0) {
-    return { backgroundColor: Palette.raised, opacity: isFuture ? 0.4 : 1 };
-  }
-  const opacity = count >= 3 ? 1 : count === 2 ? 0.7 : 0.45;
-  return { backgroundColor: Palette.accent, opacity };
 }
 
 function RecordCard({ record }: { record: ExercisePersonalRecords }) {
@@ -208,6 +214,83 @@ function RecordCard({ record }: { record: ExercisePersonalRecords }) {
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+function WorkoutRangeOverview({
+  analytics,
+  onSelectRange,
+}: {
+  analytics: WorkoutRangeAnalytics;
+  onSelectRange: (range: WorkoutAnalyticsRange) => void;
+}) {
+  const caloriesValue =
+    analytics.workoutsWithCalories === 0
+      ? '—'
+      : `${analytics.workoutCalories.toLocaleString()}${
+          analytics.workoutsWithCalories < analytics.workouts ? '+' : ''
+        }`;
+
+  return (
+    <View className="gap-4">
+      <View className="gap-3">
+        <ThemedText type="label">Workout overview</ThemedText>
+        <View className="flex-row rounded-10 bg-surface p-1">
+          {WORKOUT_ANALYTICS_RANGES.map((range) => {
+            const isSelected = analytics.range === range;
+            return (
+              <PressableScale
+                key={range}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                className={`flex-1 items-center rounded-lg px-3 py-2 ${
+                  isSelected ? 'bg-accent-soft' : ''
+                }`}
+                onPress={() => onSelectRange(range)}>
+                <ThemedText
+                  type="defaultSemiBold"
+                  style={{ color: isSelected ? Palette.accent : Palette.muted }}>
+                  {rangeLabels[range]}
+                </ThemedText>
+              </PressableScale>
+            );
+          })}
+        </View>
+      </View>
+
+      <WorkoutAnalyticsSummary
+        metrics={[
+          { label: 'Workouts', value: analytics.workouts },
+          { label: 'Sets', value: analytics.sets },
+          { label: 'Time', value: formatDuration(analytics.durationSeconds) },
+          { label: 'Workout kcal', value: caloriesValue },
+        ]}>
+        {analytics.workouts > 0 && analytics.workoutsWithCalories === 0 ? (
+          <ThemedText className="text-[13px] opacity-60">
+            Calorie estimates are unavailable for workouts completed before the estimator was
+            introduced.
+          </ThemedText>
+        ) : analytics.workoutsWithCalories < analytics.workouts ? (
+          <ThemedText className="text-[13px] opacity-60">
+            {analytics.workoutsWithCalories} of {analytics.workouts} workouts include calorie
+            estimates. The displayed total is a known minimum.
+          </ThemedText>
+        ) : null}
+      </WorkoutAnalyticsSummary>
+
+      <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+        <View className="flex-row items-center justify-between gap-3">
+          <ThemedText type="label">Workout frequency</ThemedText>
+          <ThemedText className="text-[12px] opacity-50">
+            {rangeLabels[analytics.range]}
+          </ThemedText>
+        </View>
+        <WorkoutFrequencyChart buckets={analytics.buckets} />
+      </View>
+
+      <MuscleGroupBreakdown muscleGroups={analytics.muscleGroups} />
+      <FocusBreakdown focus={analytics.focus} />
     </View>
   );
 }
@@ -265,9 +348,15 @@ function TrendChart({
 
 export default function StatsScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ range?: string | string[] }>();
   const dispatch = useAppDispatch();
   const showDialog = useAppDialog();
   const activity = useAppSelector(selectWorkoutActivity);
+  const currentLocalDay = useCurrentLocalDay();
+  const completedSessions = useAppSelector(selectAllCompletedSessions);
+  const workoutSets = useAppSelector((state) => state.workout.workoutSets);
+  const exercises = useAppSelector((state) => state.workout.exercises);
+  const programExercises = useAppSelector((state) => state.workout.programExercises);
   const records = useAppSelector(selectPersonalRecords);
   const exerciseOptions = useAppSelector(selectExercisesWithHistory);
   const strength = useAppSelector(selectStrengthProfile);
@@ -277,6 +366,29 @@ export default function StatsScreen() {
 
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const [isTrendPickerVisible, setIsTrendPickerVisible] = useState(false);
+  const rangeParam = Array.isArray(params.range) ? params.range[0] : params.range;
+  const selectedRange: WorkoutAnalyticsRange = isWorkoutAnalyticsRange(rangeParam)
+    ? rangeParam
+    : '7d';
+  const rangeAnalytics = useMemo(
+    () =>
+      calculateWorkoutRangeAnalytics({
+        range: selectedRange,
+        sessions: completedSessions,
+        workoutSets,
+        exercises,
+        programExercises,
+        now: getDateForLocalDay(currentLocalDay),
+      }),
+    [
+      completedSessions,
+      currentLocalDay,
+      exercises,
+      programExercises,
+      selectedRange,
+      workoutSets,
+    ]
+  );
 
   useEffect(() => {
     if (!selectedExerciseId && exerciseOptions.length > 0) {
@@ -313,8 +425,12 @@ export default function StatsScreen() {
     });
   };
 
-  const trend = useAppSelector((state) =>
+  const allTrend = useAppSelector((state) =>
     selectedExerciseId ? selectExerciseTrend(state, selectedExerciseId) : EMPTY_TREND
+  );
+  const trend = useMemo(
+    () => filterPointsToWorkoutRange(allTrend, rangeAnalytics),
+    [allTrend, rangeAnalytics]
   );
 
   const selectedOption = exerciseOptions.find(
@@ -322,7 +438,6 @@ export default function StatsScreen() {
   );
   const trendConfig = selectedOption ? trendByCategory[selectedOption.category] : null;
 
-  const weeks = useMemo(() => chunkWeeks(activity.days), [activity.days]);
   const chartWidth = width - 80; // page px-5 (20*2) + card p-5 (20*2)
 
   if (activity.totalWorkouts === 0) {
@@ -332,8 +447,15 @@ export default function StatsScreen() {
           className="flex-1"
           contentContainerClassName="gap-7 px-5 py-8"
           showsVerticalScrollIndicator={false}>
-          <StepTrendCard />
-          <ActiveCaloriesTrendCard />
+          <WorkoutRangeOverview
+            analytics={rangeAnalytics}
+            onSelectRange={(range) => router.setParams({ range })}
+          />
+          <View className="gap-3">
+            <ThemedText type="label">Activity · Last 7 days</ThemedText>
+            <StepTrendCard />
+            <ActiveCaloriesTrendCard />
+          </View>
           <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
             <View className="gap-3">
               <ThemedText type="title">No workout stats yet</ThemedText>
@@ -354,8 +476,71 @@ export default function StatsScreen() {
         className="flex-1"
         contentContainerClassName="gap-7 px-5 py-8"
         showsVerticalScrollIndicator={false}>
-        <StepTrendCard />
-        <ActiveCaloriesTrendCard />
+        <WorkoutRangeOverview
+          analytics={rangeAnalytics}
+          onSelectRange={(range) => router.setParams({ range })}
+        />
+
+        <View className="gap-3">
+          <ThemedText type="label">Activity · Last 7 days</ThemedText>
+          <StepTrendCard />
+          <ActiveCaloriesTrendCard />
+        </View>
+
+        {/* Trends */}
+        {exerciseOptions.length > 0 ? (
+          <View className="gap-3">
+            <ThemedText type="label">Exercise trends · {rangeLabels[selectedRange]}</ThemedText>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`Choose trend exercise. Currently ${selectedOption?.exerciseName ?? 'none selected'}`}
+              style={cardStyle}
+              className="flex-row items-center justify-between gap-3 rounded-10 bg-raised p-4"
+              onPress={() => setIsTrendPickerVisible(true)}>
+              <View className="flex-1 gap-1">
+                <ThemedText type="defaultSemiBold">
+                  {selectedOption?.exerciseName ?? 'Choose exercise'}
+                </ThemedText>
+                {selectedOption ? (
+                  <ThemedText className="text-[13px] opacity-60">
+                    {selectedOption.sessionCount}{' '}
+                    {selectedOption.sessionCount === 1 ? 'workout' : 'workouts'} all time
+                  </ThemedText>
+                ) : null}
+              </View>
+              <Icon name="chevron-down" size={20} color={Palette.muted} />
+            </PressableScale>
+
+            <View style={cardStyle} className="gap-6 rounded-10 bg-surface p-5">
+              {trend.length >= 2 && trendConfig ? (
+                <TrendChart
+                  title={trendConfig.title}
+                  points={trend}
+                  selector={trendConfig.select}
+                  width={chartWidth}
+                />
+              ) : (
+                <ThemedText className="opacity-60">
+                  Fewer than two workouts with this exercise are available in the selected range.
+                  Choose a longer range to see its trend.
+                </ThemedText>
+              )}
+            </View>
+
+            <TrendExercisePicker
+              options={exerciseOptions}
+              selectedExerciseId={selectedExerciseId}
+              visible={isTrendPickerVisible}
+              onClose={() => setIsTrendPickerVisible(false)}
+              onSelect={(exerciseId) => {
+                setSelectedExerciseId(exerciseId);
+                setIsTrendPickerVisible(false);
+              }}
+            />
+          </View>
+        ) : null}
+
+        <ThemedText type="label">Lifetime</ThemedText>
 
         {/* Streak hero */}
         <View style={cardStyle} className="items-center gap-3 rounded-10 bg-surface p-5">
@@ -431,33 +616,6 @@ export default function StatsScreen() {
           )}
         </View>
 
-        {/* Consistency calendar */}
-        <View className="gap-3">
-          <ThemedText type="label">Consistency</ThemedText>
-          <View style={cardStyle} className="rounded-10 bg-surface p-5">
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View className="flex-row" style={{ gap: SQUARE_GAP }}>
-                {weeks.map((week, weekIndex) => (
-                  <View key={weekIndex} style={{ gap: SQUARE_GAP }}>
-                    {week.map((day) => (
-                      <View
-                        key={day.dateKey}
-                        style={{
-                          width: SQUARE,
-                          height: SQUARE,
-                          borderRadius: 3,
-                          ...squareColor(day.count, day.isFuture),
-                        }}
-                      />
-                    ))}
-                  </View>
-                ))}
-              </View>
-            </ScrollView>
-            <ThemedText className="mt-3 opacity-50">Don&apos;t break the chain.</ThemedText>
-          </View>
-        </View>
-
         {/* Records */}
         {records.length > 0 ? (
           <View className="gap-3">
@@ -465,58 +623,6 @@ export default function StatsScreen() {
             {records.map((record) => (
               <RecordCard key={record.exerciseId} record={record} />
             ))}
-          </View>
-        ) : null}
-
-        {/* Trends */}
-        {exerciseOptions.length > 0 ? (
-          <View className="gap-3">
-            <ThemedText type="label">Trends</ThemedText>
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel={`Choose trend exercise. Currently ${selectedOption?.exerciseName ?? 'none selected'}`}
-              style={cardStyle}
-              className="flex-row items-center justify-between gap-3 rounded-10 bg-raised p-4"
-              onPress={() => setIsTrendPickerVisible(true)}>
-              <View className="flex-1 gap-1">
-                <ThemedText type="defaultSemiBold">
-                  {selectedOption?.exerciseName ?? 'Choose exercise'}
-                </ThemedText>
-                {selectedOption ? (
-                  <ThemedText className="text-[13px] opacity-60">
-                    {selectedOption.sessionCount}{' '}
-                    {selectedOption.sessionCount === 1 ? 'workout' : 'workouts'}
-                  </ThemedText>
-                ) : null}
-              </View>
-              <Icon name="chevron-down" size={20} color={Palette.muted} />
-            </PressableScale>
-
-            <View style={cardStyle} className="gap-6 rounded-10 bg-surface p-5">
-              {trend.length >= 2 && trendConfig ? (
-                <TrendChart
-                  title={trendConfig.title}
-                  points={trend}
-                  selector={trendConfig.select}
-                  width={chartWidth}
-                />
-              ) : (
-                <ThemedText className="opacity-60">
-                  Log this exercise in at least two workouts to see a trend.
-                </ThemedText>
-              )}
-            </View>
-
-            <TrendExercisePicker
-              options={exerciseOptions}
-              selectedExerciseId={selectedExerciseId}
-              visible={isTrendPickerVisible}
-              onClose={() => setIsTrendPickerVisible(false)}
-              onSelect={(exerciseId) => {
-                setSelectedExerciseId(exerciseId);
-                setIsTrendPickerVisible(false);
-              }}
-            />
           </View>
         ) : null}
 

@@ -4,16 +4,18 @@ import { ScrollView, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 
 export default function HealthConnectRationaleScreen() {
   const router = useRouter();
 
   return (
     <ThemedView className="flex-1">
-      <ScrollView
-        className="flex-1"
-        contentContainerClassName="gap-7 px-5 py-8"
-        showsVerticalScrollIndicator={false}>
+      <BottomSafeAreaView>
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-7 px-5 py-8"
+          showsVerticalScrollIndicator={false}>
         <View className="gap-3">
           <ThemedText type="title">How Workout Tracker uses Health Connect</ThemedText>
           <ThemedText className="opacity-70">
@@ -37,8 +39,9 @@ export default function HealthConnectRationaleScreen() {
           </ThemedText>
         </View>
 
-        <AppButton title="Return to Workout Tracker" onPress={() => router.replace('/' as Href)} />
-      </ScrollView>
+          <AppButton title="Return to Workout Tracker" onPress={() => router.replace('/' as Href)} />
+        </ScrollView>
+      </BottomSafeAreaView>
     </ThemedView>
   );
 }

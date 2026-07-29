@@ -219,6 +219,8 @@ export type WorkoutState = {
   earnedAchievementIds?: string[];
   /** Last built-in catalog version whose duplicate suggestions were fully reviewed. */
   exerciseCatalogReviewVersion?: number;
+  /** One-time version for assigning inferred names to recent legacy Quick Workouts. */
+  quickWorkoutNamingVersion?: number;
   /** Custom/built-in pairs the user explicitly chose to keep separate. */
   dismissedExerciseMergePairs?: string[];
 };
@@ -280,6 +282,7 @@ export type RepeatWorkoutSessionInput = {
 export type FinishWorkoutSessionInput = {
   activeCalories?: number;
   endedAt: string;
+  inferredName?: string;
 };
 
 export type PauseWorkoutSessionInput = {

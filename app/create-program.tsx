@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
 import { AppTextInput } from '@/components/ui/app-text-input';
+import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { ExercisePicker } from '@/components/workout/exercise-picker';
 import { ExercisePrescription } from '@/components/workout/exercise-prescription';
 import {
@@ -130,13 +131,14 @@ export default function CreateProgramScreen() {
 
   return (
     <ThemedView className="flex-1">
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.select({ ios: 'padding', default: undefined })}>
-        <ScrollView
+      <BottomSafeAreaView>
+        <KeyboardAvoidingView
           className="flex-1"
-          contentContainerClassName="gap-7 px-5 py-8"
-          keyboardShouldPersistTaps="handled">
+          behavior={Platform.select({ ios: 'padding', default: undefined })}>
+          <ScrollView
+            className="flex-1"
+            contentContainerClassName="gap-7 px-5 py-8"
+            keyboardShouldPersistTaps="handled">
           <View className="gap-2">
             <ThemedText type="title">Create Program</ThemedText>
             <AppTextInput
@@ -205,8 +207,9 @@ export default function CreateProgramScreen() {
             <AppButton title="Add Day" variant="secondary" onPress={addDay} />
             <AppButton title="Save Program" disabled={!parsedProgram} onPress={handleSaveProgram} />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </BottomSafeAreaView>
 
       <ExercisePicker
         visible={pickerTarget !== null}
