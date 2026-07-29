@@ -29,6 +29,7 @@ import type {
   DeleteWorkoutProgramInput,
   FinishWorkoutSessionInput,
   MergeExerciseInput,
+  MarkWorkoutHealthConnectSyncedInput,
   PauseWorkoutSessionInput,
   RemoveExerciseFromSessionInput,
   RepeatWorkoutSessionInput,
@@ -1119,10 +1120,38 @@ export const workoutSlice = createSlice({
       action.payload.forEach((id) => earned.add(id));
       state.earnedAchievementIds = [...earned];
     },
+    markWorkoutHealthConnectSynced(
+      state,
+      action: PayloadAction<MarkWorkoutHealthConnectSyncedInput>
+    ) {
+      const session = state.workoutSessions[action.payload.sessionId];
+
+      if (!session || session.status !== 'completed') {
+        return;
+      }
+
+      session.healthConnectSyncVersion = 1;
+      session.healthConnectSyncedAt = action.payload.syncedAt;
+    },
     updateProfile(state, action: PayloadAction<UpdateProfileInput>) {
+      const includesBodyweight = action.payload.bodyweightKg !== undefined;
+      const nextBodyweightMetadata = includesBodyweight
+        ? action.payload.bodyweightSource === 'healthConnect' &&
+          action.payload.bodyweightUpdatedAt
+          ? {
+              bodyweightSource: 'healthConnect' as const,
+              bodyweightUpdatedAt: action.payload.bodyweightUpdatedAt,
+            }
+          : {
+              bodyweightSource: 'manual' as const,
+              bodyweightUpdatedAt: new Date().toISOString(),
+            }
+        : {};
+
       state.profile = {
         ...state.profile,
         ...action.payload,
+        ...nextBodyweightMetadata,
       };
     },
   },
@@ -1151,6 +1180,7 @@ export const {
   hideWorkoutFromHistory,
   hydrateWorkoutState,
   markAchievementsEarned,
+  markWorkoutHealthConnectSynced,
   mergeExercise,
   removeExerciseFromActiveSession,
   pauseCurrentWorkout,

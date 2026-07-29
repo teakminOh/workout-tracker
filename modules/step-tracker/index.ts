@@ -23,7 +23,25 @@ export type HealthConnectAvailability = 'available' | 'updateRequired' | 'unavai
 
 export type HealthConnectStatus = {
   availability: HealthConnectAvailability;
+  canReadSteps: boolean;
+  canReadWeight: boolean;
+  canWriteActiveCalories: boolean;
+  canWriteExercise: boolean;
   isPermissionGranted: boolean;
+  supportsOnDeviceSteps: boolean;
+};
+
+export type HealthConnectWeight = {
+  kilograms: number;
+  measuredAt: string;
+};
+
+export type HealthConnectWorkout = {
+  activeCalories?: number;
+  endedAt: string;
+  sessionId: string;
+  startedAt: string;
+  title: string;
 };
 
 type StepTrackerEvents = {
@@ -39,11 +57,19 @@ declare class StepTrackerNativeModule extends NativeModule<StepTrackerEvents> {
   exportSensorHistoryAsync?(): Promise<SensorStepHistory>;
   replaceSensorHistoryAsync?(totals: SensorStepHistory): Promise<void>;
   getHealthConnectStatusAsync(): Promise<HealthConnectStatus>;
-  requestHealthConnectPermissionAsync(): Promise<boolean>;
+  requestHealthConnectPermissionAsync(): Promise<HealthConnectStatus>;
   getHealthConnectDailyStepsAsync(
     startDate: string,
     endDate: string
   ): Promise<DailyStepTotal[]>;
+  getLatestHealthConnectWeightAsync(): Promise<HealthConnectWeight | null>;
+  writeHealthConnectWorkoutAsync(
+    sessionId: string,
+    title: string,
+    startedAt: string,
+    endedAt: string,
+    activeCalories?: number
+  ): Promise<boolean>;
   openHealthConnectSettingsAsync(): Promise<void>;
 }
 
@@ -93,17 +119,48 @@ export async function getHealthConnectStatus(): Promise<HealthConnectStatus> {
   return (
     (await nativeModule?.getHealthConnectStatusAsync()) ?? {
       availability: 'unavailable',
+      canReadSteps: false,
+      canReadWeight: false,
+      canWriteActiveCalories: false,
+      canWriteExercise: false,
       isPermissionGranted: false,
+      supportsOnDeviceSteps: false,
     }
   );
 }
 
 export async function requestHealthConnectPermission() {
-  return nativeModule?.requestHealthConnectPermissionAsync() ?? false;
+  return (
+    (await nativeModule?.requestHealthConnectPermissionAsync()) ?? {
+      availability: 'unavailable' as const,
+      canReadSteps: false,
+      canReadWeight: false,
+      canWriteActiveCalories: false,
+      canWriteExercise: false,
+      isPermissionGranted: false,
+      supportsOnDeviceSteps: false,
+    }
+  );
 }
 
 export async function getHealthConnectDailySteps(startDate: string, endDate: string) {
   return nativeModule?.getHealthConnectDailyStepsAsync(startDate, endDate) ?? [];
+}
+
+export async function getLatestHealthConnectWeight() {
+  return nativeModule?.getLatestHealthConnectWeightAsync() ?? null;
+}
+
+export async function writeHealthConnectWorkout(workout: HealthConnectWorkout) {
+  return (
+    nativeModule?.writeHealthConnectWorkoutAsync(
+      workout.sessionId,
+      workout.title,
+      workout.startedAt,
+      workout.endedAt,
+      workout.activeCalories
+    ) ?? false
+  );
 }
 
 export async function openHealthConnectSettings() {

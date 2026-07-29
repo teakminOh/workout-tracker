@@ -17,21 +17,23 @@ export default function HealthConnectRationaleScreen() {
         <View className="gap-3">
           <ThemedText type="title">How Workout Tracker uses Health Connect</ThemedText>
           <ThemedText className="opacity-70">
-            Workout Tracker reads your step count to show today&apos;s progress and your recent
-            seven-day activity trend.
+            Workout Tracker reads your step count and recent bodyweight to estimate today&apos;s
+            activity and your recent seven-day trend.
           </ThemedText>
         </View>
 
         <View className="gap-3 rounded-10 bg-surface p-5">
           <ThemedText type="subtitle">Your data stays under your control</ThemedText>
           <ThemedText className="opacity-70">
-            The app requests read-only access to steps. It does not write health records, combine
-            Health Connect steps with phone-sensor totals, or upload your health data to a Workout
-            Tracker server.
+            With your permission, the app writes new completed strength workouts and their
+            estimated active calories to Health Connect. Workouts completed before you grant write
+            access are not shared.
           </ThemedText>
           <ThemedText className="opacity-70">
-            You can review or revoke access at any time from Health Connect settings. If access is
-            unavailable, you can instead enable Workout Tracker&apos;s phone-sensor fallback.
+            Health Connect and Workout Tracker remain separate data stores. You can review, revoke,
+            or delete shared health data from Health Connect settings. The app does not upload
+            health data to a Workout Tracker server, and you can use its phone-sensor fallback when
+            Health Connect has no step data.
           </ThemedText>
         </View>
 

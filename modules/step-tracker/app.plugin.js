@@ -7,6 +7,9 @@ const permissions = [
   'android.permission.FOREGROUND_SERVICE_HEALTH',
   'android.permission.RECEIVE_BOOT_COMPLETED',
   'android.permission.health.READ_STEPS',
+  'android.permission.health.READ_WEIGHT',
+  'android.permission.health.WRITE_ACTIVE_CALORIES_BURNED',
+  'android.permission.health.WRITE_EXERCISE',
 ];
 
 const serviceName = 'expo.modules.steptracker.StepTrackerService';

@@ -151,6 +151,11 @@ export function migrateWorkoutState(state: WorkoutState): WorkoutState {
     }
   });
 
+  if (state.profile?.bodyweightKg && !state.profile.bodyweightUpdatedAt) {
+    state.profile.bodyweightSource = 'manual';
+    state.profile.bodyweightUpdatedAt = new Date().toISOString();
+  }
+
   state.exerciseCatalogReviewVersion ??= 0;
   state.dismissedExerciseMergePairs ??= [];
 

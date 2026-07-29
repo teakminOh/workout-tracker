@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Palette } from '@/constants/theme';
+import { useDailyActiveCalories } from '@/features/activity/use-daily-active-calories';
 import {
   DEFAULT_DAILY_STEP_GOAL,
   useStepTracker,
@@ -34,6 +35,8 @@ export default function HomeScreen() {
   const programs = useAppSelector(selectProgramSummaries);
   const activeSession = useAppSelector(selectActiveWorkoutSession);
   const mergeReview = useAppSelector(selectExerciseMergeReview);
+  const profileBodyweightKg = useAppSelector((state) => state.workout.profile?.bodyweightKg);
+  const { today: todayCalories } = useDailyActiveCalories();
   const dailyStepGoal =
     useAppSelector((state) => state.workout.profile?.dailyStepGoal) ??
     DEFAULT_DAILY_STEP_GOAL;
@@ -127,17 +130,24 @@ export default function HomeScreen() {
             ) : (
               <View className="gap-3">
                 {healthConnectStatus.availability === 'available' ? (
-                  <>
+                  healthConnectStatus.canReadSteps ? (
                     <ThemedText className="opacity-60">
-                      Connect Health Connect to use steps from your phone, watch, and compatible
-                      fitness apps without running Workout Tracker continuously.
+                      Health Connect is connected but has no recent step data on this phone. Use a
+                      compatible fitness app or enable the phone tracker below.
                     </ThemedText>
-                    <AppButton
-                      title="Connect Health Connect"
-                      icon="activity"
-                      onPress={() => void connectHealthConnect()}
-                    />
-                  </>
+                  ) : (
+                    <>
+                      <ThemedText className="opacity-60">
+                        Connect Health Connect to use steps and bodyweight from compatible fitness
+                        apps and share new completed workouts.
+                      </ThemedText>
+                      <AppButton
+                        title="Connect Health Connect"
+                        icon="activity"
+                        onPress={() => void connectHealthConnect()}
+                      />
+                    </>
+                  )
                 ) : healthConnectStatus.availability === 'updateRequired' ? (
                   <>
                     <ThemedText className="opacity-60">
@@ -180,6 +190,53 @@ export default function HomeScreen() {
             ) : null}
           </View>
         ) : null}
+
+        <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="flex-row items-center gap-2">
+              <Icon name="zap" size={20} color={Palette.accent} />
+              <ThemedText type="label">Today&apos;s active calories</ThemedText>
+            </View>
+            <ThemedText className="text-[12px] opacity-50">Estimated</ThemedText>
+          </View>
+
+          {todayCalories.isComplete ? (
+            <>
+              <View className="flex-row items-end gap-2">
+                <ThemedText
+                  type="title"
+                  style={{ fontSize: 42, lineHeight: 46, fontVariant: ['tabular-nums'] }}>
+                  {todayCalories.activeCalories.toLocaleString()}
+                </ThemedText>
+                <ThemedText className="pb-1 opacity-60">kcal</ThemedText>
+              </View>
+              <ThemedText className="opacity-60">
+                {(todayCalories.stepCalories ?? 0).toLocaleString()} step kcal ·{' '}
+                {todayCalories.workoutCalories.toLocaleString()} workout kcal
+              </ThemedText>
+            </>
+          ) : (
+            <View className="gap-3">
+              {todayCalories.workoutCalories > 0 ? (
+                <ThemedText type="title" style={{ fontVariant: ['tabular-nums'] }}>
+                  {todayCalories.workoutCalories.toLocaleString()} workout kcal
+                </ThemedText>
+              ) : null}
+              <ThemedText className="opacity-60">
+                {!profileBodyweightKg
+                  ? 'Add your bodyweight to estimate calories from today’s steps.'
+                  : 'Connect a working step source to include walking calories in today’s total.'}
+              </ThemedText>
+              {!profileBodyweightKg ? (
+                <AppButton
+                  title="Add Bodyweight"
+                  variant="secondary"
+                  onPress={() => router.push('/profile' as Href)}
+                />
+              ) : null}
+            </View>
+          )}
+        </View>
 
         <AppButton
           title={workoutButtonTitle}

@@ -6,6 +6,7 @@ import { LineChart } from 'react-native-gifted-charts';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { StepTrendCard } from '@/components/steps/step-trend-card';
+import { ActiveCaloriesTrendCard } from '@/components/activity/active-calories-trend-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
@@ -300,7 +301,7 @@ export default function StatsScreen() {
     showDialog({
       title: 'Reset analytics?',
       message:
-        'This permanently clears all logged workouts, the stats derived from them, and your earned badges. Your programs, exercises, and profile (sex/weight) are kept. This can’t be undone.',
+        'This permanently clears all logged workouts, the stats derived from them, and your earned badges. Your programs, exercises, and profile are kept. Workouts already shared to Health Connect remain there and can be managed separately. This can’t be undone.',
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -332,6 +333,7 @@ export default function StatsScreen() {
           contentContainerClassName="gap-7 px-5 py-8"
           showsVerticalScrollIndicator={false}>
           <StepTrendCard />
+          <ActiveCaloriesTrendCard />
           <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
             <View className="gap-3">
               <ThemedText type="title">No workout stats yet</ThemedText>
@@ -353,6 +355,7 @@ export default function StatsScreen() {
         contentContainerClassName="gap-7 px-5 py-8"
         showsVerticalScrollIndicator={false}>
         <StepTrendCard />
+        <ActiveCaloriesTrendCard />
 
         {/* Streak hero */}
         <View style={cardStyle} className="items-center gap-3 rounded-10 bg-surface p-5">
@@ -536,7 +539,7 @@ export default function StatsScreen() {
         <View className="gap-2 pt-2">
           <AppButton title="Reset Analytics" variant="danger" onPress={handleResetAnalytics} />
           <ThemedText className="text-center text-[12px] leading-4 opacity-50">
-            Clears all logged workouts. Keeps your profile and earned badges.
+            Clears logged workouts in this app. Health Connect records remain separate.
           </ThemedText>
         </View>
       </ScrollView>

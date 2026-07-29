@@ -223,6 +223,10 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
           session.calorieSource === 'workout_estimate') &&
         (session.calorieCalculationVersion === undefined ||
           session.calorieCalculationVersion === 1) &&
+        ((session.healthConnectSyncVersion === undefined &&
+          session.healthConnectSyncedAt === undefined) ||
+          (session.healthConnectSyncVersion === 1 &&
+            typeof session.healthConnectSyncedAt === 'string')) &&
         isOptionalBoolean(session.hiddenFromHistory) &&
         isOptionalString(session.hiddenAt)
       )
@@ -259,9 +263,13 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
     (value.profile === undefined ||
       (isRecord(value.profile) &&
         isOptionalFiniteNumber(value.profile.bodyweightKg) &&
+        (value.profile.bodyweightSource === undefined ||
+          isOneOf(value.profile.bodyweightSource, ['manual', 'healthConnect'])) &&
+        isOptionalString(value.profile.bodyweightUpdatedAt) &&
         (value.profile.sex === undefined ||
           isOneOf(value.profile.sex, ['male', 'female'])) &&
-        isOptionalFiniteNumber(value.profile.dailyStepGoal))) &&
+        isOptionalFiniteNumber(value.profile.dailyStepGoal) &&
+        isOptionalString(value.profile.healthConnectWorkoutSyncEnabledAt))) &&
     (value.earnedAchievementIds === undefined ||
       isStringArray(value.earnedAchievementIds)) &&
     isOptionalFiniteNumber(value.exerciseCatalogReviewVersion) &&

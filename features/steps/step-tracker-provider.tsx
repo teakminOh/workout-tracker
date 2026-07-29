@@ -16,16 +16,29 @@ import {
   getDailySteps,
   getHealthConnectDailySteps,
   getHealthConnectStatus,
+  getLatestHealthConnectWeight,
   getStepTrackerStatus,
   isStepTrackerNativeModuleAvailable,
   openHealthConnectSettings,
   requestHealthConnectPermission,
   startStepTracking,
   stopStepTracking,
+  writeHealthConnectWorkout,
   type DailyStepTotal,
   type HealthConnectStatus,
   type StepTrackerStatus,
 } from '@/modules/step-tracker';
+import { selectAllCompletedSessions } from '@/features/workouts/workout-selectors';
+import {
+  markWorkoutHealthConnectSynced,
+  updateProfile,
+} from '@/features/workouts/workout-slice';
+import {
+  canUseHealthConnectSteps,
+  getWorkoutsEligibleForHealthConnectSync,
+  shouldImportHealthConnectWeight,
+} from '@/features/steps/health-connect-sync';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 export const DEFAULT_DAILY_STEP_GOAL = 10_000;
 
@@ -38,6 +51,8 @@ type StepTrackerContextValue = {
   source: StepDataSource;
   sensorStatus: StepTrackerStatus;
   healthConnectStatus: HealthConnectStatus;
+  healthConnectHasStepData: boolean;
+  healthConnectSyncError: string | null;
   isLoading: boolean;
   error: string | null;
   notificationPermissionGranted: boolean | null;
@@ -58,7 +73,12 @@ const initialSensorStatus: StepTrackerStatus = {
 
 const initialHealthConnectStatus: HealthConnectStatus = {
   availability: 'unavailable',
+  canReadSteps: false,
+  canReadWeight: false,
+  canWriteActiveCalories: false,
+  canWriteExercise: false,
   isPermissionGranted: false,
+  supportsOnDeviceSteps: false,
 };
 
 const StepTrackerContext = createContext<StepTrackerContextValue | null>(null);
@@ -89,12 +109,17 @@ async function hasNotificationPermission() {
 }
 
 export function StepTrackerProvider({ children }: PropsWithChildren) {
+  const dispatch = useAppDispatch();
+  const profile = useAppSelector((state) => state.workout.profile);
+  const completedSessions = useAppSelector(selectAllCompletedSessions);
   const [days, setDays] = useState<DailyStepTotal[]>([]);
   const [sensorDays, setSensorDays] = useState<DailyStepTotal[]>([]);
   const [source, setSource] = useState<StepDataSource>('none');
   const [sensorStatus, setSensorStatus] = useState<StepTrackerStatus>(initialSensorStatus);
   const [healthConnectStatus, setHealthConnectStatus] =
     useState<HealthConnectStatus>(initialHealthConnectStatus);
+  const [healthConnectHasStepData, setHealthConnectHasStepData] = useState(false);
+  const [healthConnectSyncError, setHealthConnectSyncError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notificationPermissionGranted, setNotificationPermissionGranted] = useState<
@@ -111,6 +136,8 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
       if (Platform.OS !== 'android' || !isStepTrackerNativeModuleAvailable) {
         setSensorStatus(initialSensorStatus);
         setHealthConnectStatus(initialHealthConnectStatus);
+        setHealthConnectHasStepData(false);
+        setHealthConnectSyncError(null);
         setDays([]);
         setSensorDays([]);
         setSource('none');
@@ -134,19 +161,97 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
         setSensorDays(nextSensorDays);
         setNotificationPermissionGranted(hasNotifications);
 
+        let nextHealthConnectDays: DailyStepTotal[] = [];
         if (
           nextHealthConnectStatus.availability === 'available' &&
-          nextHealthConnectStatus.isPermissionGranted
+          nextHealthConnectStatus.canReadSteps
         ) {
+          nextHealthConnectDays = await getHealthConnectDailySteps(range.start, range.end);
+        }
+        const hasRecentHealthConnectSteps = nextHealthConnectDays.some((day) => day.steps > 0);
+        const useHealthConnectSteps = canUseHealthConnectSteps(
+          nextHealthConnectStatus,
+          nextHealthConnectDays
+        );
+        setHealthConnectHasStepData(hasRecentHealthConnectSteps);
+
+        if (useHealthConnectSteps) {
           setSource('healthConnect');
           if (nextSensorStatus.isTrackingEnabled) {
             await stopStepTracking();
             setSensorStatus(await getStepTrackerStatus());
           }
-          setDays(await getHealthConnectDailySteps(range.start, range.end));
+          setDays(nextHealthConnectDays);
         } else {
           setDays(nextSensorDays);
           setSource(nextSensorStatus.isTrackingEnabled ? 'sensor' : 'none');
+        }
+
+        if (nextHealthConnectStatus.canReadWeight) {
+          try {
+            const latestWeight = await getLatestHealthConnectWeight();
+            if (
+              latestWeight &&
+              shouldImportHealthConnectWeight(latestWeight, profile)
+            ) {
+              dispatch(
+                updateProfile({
+                  bodyweightKg: latestWeight.kilograms,
+                  bodyweightSource: 'healthConnect',
+                  bodyweightUpdatedAt: latestWeight.measuredAt,
+                })
+              );
+            }
+          } catch {
+            // Weight access is optional; a failed import must not disable steps.
+          }
+        }
+
+        const canWriteWorkouts =
+          nextHealthConnectStatus.canWriteExercise &&
+          nextHealthConnectStatus.canWriteActiveCalories;
+        let syncEnabledAt = profile?.healthConnectWorkoutSyncEnabledAt;
+
+        if (canWriteWorkouts && !syncEnabledAt) {
+          syncEnabledAt = new Date().toISOString();
+          dispatch(updateProfile({ healthConnectWorkoutSyncEnabledAt: syncEnabledAt }));
+        }
+
+        if (canWriteWorkouts && syncEnabledAt) {
+          let nextSyncError: string | null = null;
+          const sessionsToSync = getWorkoutsEligibleForHealthConnectSync(
+            completedSessions,
+            syncEnabledAt
+          );
+
+          for (const session of sessionsToSync) {
+            try {
+              const didWrite = await writeHealthConnectWorkout({
+                activeCalories: session.activeCalories,
+                endedAt: session.endedAt as string,
+                sessionId: session.id,
+                startedAt: session.startedAt,
+                title: session.name,
+              });
+              if (didWrite) {
+                dispatch(
+                  markWorkoutHealthConnectSynced({
+                    sessionId: session.id,
+                    syncedAt: new Date().toISOString(),
+                  })
+                );
+              }
+            } catch (syncError) {
+              nextSyncError =
+                syncError instanceof Error
+                  ? syncError.message
+                  : 'Unable to sync a completed workout to Health Connect.';
+              break;
+            }
+          }
+          setHealthConnectSyncError(nextSyncError);
+        } else {
+          setHealthConnectSyncError(null);
         }
         setError(null);
       } catch (caughtError) {
@@ -162,7 +267,12 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
     } finally {
       refreshInProgress.current = null;
     }
-  }, []);
+  }, [
+    completedSessions,
+    dispatch,
+    profile?.bodyweightUpdatedAt,
+    profile?.healthConnectWorkoutSyncEnabledAt,
+  ]);
 
   useEffect(() => {
     void refresh();
@@ -209,12 +319,21 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
   const connectHealthConnect = useCallback(async () => {
     setError(null);
     try {
-      const granted = await requestHealthConnectPermission();
+      const nextStatus = await requestHealthConnectPermission();
+      if (
+        nextStatus.canWriteExercise &&
+        nextStatus.canWriteActiveCalories &&
+        !profile?.healthConnectWorkoutSyncEnabledAt
+      ) {
+        dispatch(
+          updateProfile({ healthConnectWorkoutSyncEnabledAt: new Date().toISOString() })
+        );
+      }
       await refresh();
-      if (!granted) {
+      if (!nextStatus.canReadSteps) {
         setError('Health Connect step access was not granted. You can use the phone tracker.');
       }
-      return granted;
+      return nextStatus.canReadSteps;
     } catch (caughtError) {
       setError(
         caughtError instanceof Error ? caughtError.message : 'Unable to connect Health Connect.'
@@ -222,7 +341,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
       await refresh();
       return false;
     }
-  }, [refresh]);
+  }, [dispatch, profile?.healthConnectWorkoutSyncEnabledAt, refresh]);
 
   const manageHealthConnect = useCallback(async () => {
     try {
@@ -318,6 +437,8 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
       source,
       sensorStatus,
       healthConnectStatus,
+      healthConnectHasStepData,
+      healthConnectSyncError,
       isLoading,
       error,
       notificationPermissionGranted,
@@ -335,6 +456,8 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
       source,
       sensorStatus,
       healthConnectStatus,
+      healthConnectHasStepData,
+      healthConnectSyncError,
       isLoading,
       error,
       notificationPermissionGranted,

@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -42,6 +42,8 @@ export default function ProfileScreen() {
     source: stepSource,
     sensorStatus,
     healthConnectStatus,
+    healthConnectHasStepData,
+    healthConnectSyncError,
     error: stepTrackerError,
     notificationPermissionGranted,
     connectHealthConnect,
@@ -69,6 +71,20 @@ export default function ProfileScreen() {
     parsedDailyStepGoal >= 1_000 &&
     parsedDailyStepGoal <= 100_000;
   const hasSensorHistory = sensorDays.some((day) => day.steps > 0);
+  const healthConnectWorkoutSharingEnabled =
+    healthConnectStatus.canWriteExercise &&
+    healthConnectStatus.canWriteActiveCalories;
+  const hasAnyHealthConnectAccess =
+    healthConnectStatus.canReadSteps ||
+    healthConnectStatus.canReadWeight ||
+    healthConnectStatus.canWriteExercise ||
+    healthConnectStatus.canWriteActiveCalories;
+
+  useEffect(() => {
+    if (profile?.bodyweightKg) {
+      setBodyweight(`${profile.bodyweightKg}`);
+    }
+  }, [profile?.bodyweightKg, profile?.bodyweightUpdatedAt]);
 
   const handleSave = () => {
     if (!canSave || sex === null) {
@@ -179,6 +195,13 @@ export default function ProfileScreen() {
             value={bodyweight}
             onChangeText={setBodyweight}
           />
+          {profile?.bodyweightSource === 'healthConnect' &&
+          profile.bodyweightUpdatedAt ? (
+            <ThemedText className="text-[13px] opacity-60">
+              Latest measurement imported from Health Connect ·{' '}
+              {new Date(profile.bodyweightUpdatedAt).toLocaleDateString()}
+            </ThemedText>
+          ) : null}
         </View>
 
         <View className="gap-2">
@@ -234,15 +257,43 @@ export default function ProfileScreen() {
                 <ThemedText type="subtitle">Step data source</ThemedText>
                 <ThemedText className="opacity-60">
                   {stepSource === 'healthConnect'
-                    ? 'Health Connect supplies steps from your approved phone, watch, and fitness apps.'
+                    ? 'Health Connect supplies steps and can keep bodyweight and completed workouts in sync.'
                     : stepSource === 'sensor'
                       ? 'Workout Tracker is counting this phone’s steps with an ongoing Android notification.'
-                      : 'Health Connect is preferred. The phone sensor remains available as a fallback.'}
+                      : healthConnectStatus.canReadSteps
+                        ? 'Health Connect is connected but has no usable step data yet. The phone sensor remains available.'
+                        : 'Health Connect is preferred. The phone sensor remains available as a fallback.'}
                 </ThemedText>
               </View>
 
               {healthConnectStatus.availability === 'available' &&
-              healthConnectStatus.isPermissionGranted ? (
+              hasAnyHealthConnectAccess ? (
+                <View className="gap-1 rounded-10 bg-raised p-3">
+                  <ThemedText className="text-[13px] opacity-70">
+                    Steps · {healthConnectStatus.canReadSteps ? 'Allowed' : 'Not allowed'}
+                  </ThemedText>
+                  <ThemedText className="text-[13px] opacity-70">
+                    Weight · {healthConnectStatus.canReadWeight ? 'Allowed' : 'Not allowed'}
+                  </ThemedText>
+                  <ThemedText className="text-[13px] opacity-70">
+                    New workouts ·{' '}
+                    {healthConnectWorkoutSharingEnabled ? 'Shared' : 'Not shared'}
+                  </ThemedText>
+                </View>
+              ) : null}
+
+              {healthConnectStatus.canReadSteps &&
+              !healthConnectStatus.supportsOnDeviceSteps &&
+              !healthConnectHasStepData &&
+              stepSource !== 'healthConnect' ? (
+                <ThemedText className="text-[13px]" style={{ color: Palette.accent }}>
+                  No recent Health Connect steps were found. Connect a fitness app that writes
+                  steps, or use the phone tracker below.
+                </ThemedText>
+              ) : null}
+
+              {healthConnectStatus.availability === 'available' &&
+              hasAnyHealthConnectAccess ? (
                 <AppButton
                   title="Manage Health Connect Access"
                   variant="secondary"
@@ -297,6 +348,12 @@ export default function ProfileScreen() {
                     onPress={() => void Linking.openSettings()}
                   />
                 </View>
+              ) : null}
+
+              {healthConnectSyncError ? (
+                <ThemedText className="text-[13px]" style={{ color: Palette.accent }}>
+                  Workout sharing will retry automatically: {healthConnectSyncError}
+                </ThemedText>
               ) : null}
 
               {stepTrackerError ? (

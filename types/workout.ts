@@ -63,8 +63,11 @@ export type BiologicalSex = 'male' | 'female';
 
 export type UserProfile = {
   bodyweightKg?: number;
+  bodyweightSource?: 'manual' | 'healthConnect';
+  bodyweightUpdatedAt?: string;
   sex?: BiologicalSex;
   dailyStepGoal?: number;
+  healthConnectWorkoutSyncEnabledAt?: string;
 };
 
 export type Exercise = {
@@ -160,6 +163,9 @@ export type WorkoutSession = {
   activeCalories?: number;
   calorieSource?: 'workout_estimate';
   calorieCalculationVersion?: 1;
+  /** Version successfully written to Health Connect with stable client record IDs. */
+  healthConnectSyncVersion?: 1;
+  healthConnectSyncedAt?: string;
   /** Hidden from the History list while still counting in analytics. */
   hiddenFromHistory?: boolean;
   hiddenAt?: string;
@@ -218,6 +224,11 @@ export type WorkoutState = {
 };
 
 export type UpdateProfileInput = UserProfile;
+
+export type MarkWorkoutHealthConnectSyncedInput = {
+  sessionId: string;
+  syncedAt: string;
+};
 
 export type CreateExerciseInput = {
   name: string;

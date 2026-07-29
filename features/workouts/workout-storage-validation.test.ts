@@ -69,3 +69,20 @@ test('rejects malformed entities in every normalized collection', () => {
     assert.equal(validateWorkoutState(state), false, collection);
   });
 });
+
+test('requires Health Connect sync metadata to be complete', () => {
+  const state = structuredClone(initialWorkoutState);
+  state.workoutSessions.session = {
+    id: 'session',
+    name: 'Workout',
+    startedAt: '2026-07-27T10:00:00.000Z',
+    endedAt: '2026-07-27T11:00:00.000Z',
+    setIds: [],
+    status: 'completed',
+    healthConnectSyncVersion: 1,
+  };
+
+  assert.equal(validateWorkoutState(state), false);
+  state.workoutSessions.session.healthConnectSyncedAt = '2026-07-27T11:01:00.000Z';
+  assert.equal(validateWorkoutState(state), true);
+});

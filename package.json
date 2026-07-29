@@ -9,6 +9,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test:calories": "tsx --test features/workouts/workout-calories.test.ts",
+    "test:activity": "tsx --test features/activity/activity-calories.test.ts features/steps/health-connect-sync.test.ts",
     "test:data": "tsx --test features/workouts/workout-storage-validation.test.ts",
     "test:workouts": "tsx --test features/workouts/workout-calories.test.ts features/workouts/workout-pause.test.ts features/workouts/workout-timing.test.ts"
   },

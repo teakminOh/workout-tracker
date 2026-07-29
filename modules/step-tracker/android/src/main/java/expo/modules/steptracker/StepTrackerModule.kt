@@ -7,17 +7,29 @@ import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Build
+import android.os.ext.SdkExtensions
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.health.connect.client.units.Energy
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 class StepTrackerModule : Module() {
   private val healthConnectPermissionContract by lazy {
@@ -55,7 +67,7 @@ class StepTrackerModule : Module() {
         payload.data
       )
       pendingHealthConnectPermissionPromise?.resolve(
-        grantedPermissions.contains(READ_STEPS_PERMISSION)
+        getHealthConnectStatusFromPermissions(grantedPermissions)
       )
       pendingHealthConnectPermissionPromise = null
     }
@@ -200,6 +212,106 @@ class StepTrackerModule : Module() {
       }
     }
 
+    AsyncFunction("getLatestHealthConnectWeightAsync")
+      .SuspendBody<Map<String, Any>?> {
+        val context = requireContext()
+        require(getHealthConnectAvailability(context) == HEALTH_CONNECT_AVAILABLE) {
+          "Health Connect is unavailable."
+        }
+
+        val client = HealthConnectClient.getOrCreate(context)
+        require(client.permissionController.getGrantedPermissions().contains(READ_WEIGHT_PERMISSION)) {
+          "Health Connect weight permission is not granted."
+        }
+
+        val now = Instant.now()
+        val response = client.readRecords(
+          ReadRecordsRequest(
+            recordType = WeightRecord::class,
+            timeRangeFilter = TimeRangeFilter.between(
+              now.minus(Duration.ofDays(HEALTH_CONNECT_WEIGHT_LOOKBACK_DAYS)),
+              now.plus(Duration.ofMinutes(1))
+            ),
+            ascendingOrder = false,
+            pageSize = 1
+          )
+        )
+        val latest = response.records.firstOrNull()
+        if (latest == null) {
+          null
+        } else {
+          mapOf(
+            "kilograms" to latest.weight.inKilograms,
+            "measuredAt" to latest.time.toString()
+          )
+        }
+      }
+
+    AsyncFunction("writeHealthConnectWorkoutAsync")
+      .SuspendBody<Boolean, String, String, String, String, Double?> {
+        sessionId: String,
+        title: String,
+        startedAt: String,
+        endedAt: String,
+        activeCalories: Double? ->
+        val context = requireContext()
+        require(getHealthConnectAvailability(context) == HEALTH_CONNECT_AVAILABLE) {
+          "Health Connect is unavailable."
+        }
+
+        val client = HealthConnectClient.getOrCreate(context)
+        val grantedPermissions = client.permissionController.getGrantedPermissions()
+        require(
+          grantedPermissions.contains(WRITE_EXERCISE_PERMISSION) &&
+            grantedPermissions.contains(WRITE_ACTIVE_CALORIES_PERMISSION)
+        ) {
+          "Health Connect workout and active calorie permissions are required."
+        }
+
+        val startTime = Instant.parse(startedAt)
+        val endTime = Instant.parse(endedAt)
+        require(endTime.isAfter(startTime)) { "Workout end time must be after its start time." }
+
+        val zoneRules = ZoneId.systemDefault().rules
+        val device = Device(type = Device.TYPE_PHONE)
+        val records = mutableListOf<Record>()
+        records.add(
+          ExerciseSessionRecord(
+            startTime = startTime,
+            startZoneOffset = zoneRules.getOffset(startTime),
+            endTime = endTime,
+            endZoneOffset = zoneRules.getOffset(endTime),
+            exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+            title = title,
+            metadata = Metadata.activelyRecorded(
+              clientRecordId = "workout-tracker:$sessionId:exercise",
+              clientRecordVersion = HEALTH_CONNECT_SYNC_VERSION,
+              device = device
+            )
+          )
+        )
+
+        if (activeCalories != null && activeCalories > 0.0 && activeCalories.isFinite()) {
+          records.add(
+            ActiveCaloriesBurnedRecord(
+              startTime = startTime,
+              startZoneOffset = zoneRules.getOffset(startTime),
+              endTime = endTime,
+              endZoneOffset = zoneRules.getOffset(endTime),
+              energy = Energy.kilocalories(activeCalories),
+              metadata = Metadata.activelyRecorded(
+                clientRecordId = "workout-tracker:$sessionId:active-calories",
+                clientRecordVersion = HEALTH_CONNECT_SYNC_VERSION,
+                device = device
+              )
+            )
+          )
+        }
+
+        client.insertRecords(records)
+        true
+      }
+
     AsyncFunction("openHealthConnectSettingsAsync") {
       val context = requireContext()
       context.startActivity(
@@ -238,22 +350,39 @@ class StepTrackerModule : Module() {
   private suspend fun getHealthConnectStatus(): Map<String, Any> {
     val context = requireContext()
     val availability = getHealthConnectAvailability(context)
-    val isPermissionGranted =
+    val grantedPermissions =
       if (availability == HEALTH_CONNECT_AVAILABLE) {
         HealthConnectClient
           .getOrCreate(context)
           .permissionController
           .getGrantedPermissions()
-          .contains(READ_STEPS_PERMISSION)
       } else {
-        false
+        emptySet()
       }
 
+    return getHealthConnectStatusFromPermissions(grantedPermissions, availability)
+  }
+
+  private fun getHealthConnectStatusFromPermissions(
+    grantedPermissions: Set<String>,
+    availability: String = HEALTH_CONNECT_AVAILABLE
+  ): Map<String, Any> {
+    val canReadSteps = grantedPermissions.contains(READ_STEPS_PERMISSION)
     return mapOf(
       "availability" to availability,
-      "isPermissionGranted" to isPermissionGranted
+      "canReadSteps" to canReadSteps,
+      "canReadWeight" to grantedPermissions.contains(READ_WEIGHT_PERMISSION),
+      "canWriteActiveCalories" to
+        grantedPermissions.contains(WRITE_ACTIVE_CALORIES_PERMISSION),
+      "canWriteExercise" to grantedPermissions.contains(WRITE_EXERCISE_PERMISSION),
+      "isPermissionGranted" to canReadSteps,
+      "supportsOnDeviceSteps" to supportsOnDeviceSteps()
     )
   }
+
+  private fun supportsOnDeviceSteps(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+      SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) >= 20
 
   private fun getHealthConnectAvailability(context: Context): String =
     when (HealthConnectClient.getSdkStatus(context)) {
@@ -272,11 +401,23 @@ class StepTrackerModule : Module() {
 
   companion object {
     private const val MAX_DATE_RANGE_DAYS = 366L
+    private const val HEALTH_CONNECT_WEIGHT_LOOKBACK_DAYS = 30L
+    private const val HEALTH_CONNECT_SYNC_VERSION = 1L
     private const val HEALTH_CONNECT_PERMISSION_REQUEST_CODE = 8410
     private const val HEALTH_CONNECT_AVAILABLE = "available"
     private const val HEALTH_CONNECT_UPDATE_REQUIRED = "updateRequired"
     private const val HEALTH_CONNECT_UNAVAILABLE = "unavailable"
     private val READ_STEPS_PERMISSION = HealthPermission.getReadPermission(StepsRecord::class)
-    private val HEALTH_PERMISSIONS = setOf(READ_STEPS_PERMISSION)
+    private val READ_WEIGHT_PERMISSION = HealthPermission.getReadPermission(WeightRecord::class)
+    private val WRITE_ACTIVE_CALORIES_PERMISSION =
+      HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class)
+    private val WRITE_EXERCISE_PERMISSION =
+      HealthPermission.getWritePermission(ExerciseSessionRecord::class)
+    private val HEALTH_PERMISSIONS = setOf(
+      READ_STEPS_PERMISSION,
+      READ_WEIGHT_PERMISSION,
+      WRITE_ACTIVE_CALORIES_PERMISSION,
+      WRITE_EXERCISE_PERMISSION
+    )
   }
 }
