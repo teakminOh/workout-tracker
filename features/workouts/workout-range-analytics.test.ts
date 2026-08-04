@@ -76,6 +76,25 @@ test('uses inclusive rolling ranges and aggregates workout metrics', () => {
   assert.equal(result.workoutsWithCalories, 1);
   assert.equal(result.buckets.length, 7);
   assert.equal(result.buckets.reduce((total, bucket) => total + bucket.workouts, 0), 2);
+  assert.equal(result.buckets.reduce((total, bucket) => total + bucket.sets, 0), 2);
+  assert.equal(result.buckets.filter((bucket) => bucket.sets === 0).length, 5);
+  assert.deepEqual(
+    result.buckets
+      .filter((bucket) => bucket.sets > 0)
+      .map(({ key, sets: bucketSets, segments }) => ({ key, sets: bucketSets, segments })),
+    [
+      {
+        key: '2026-07-23',
+        sets: 1,
+        segments: [{ category: 'push', label: 'Push', sets: 1 }],
+      },
+      {
+        key: '2026-07-29',
+        sets: 1,
+        segments: [{ category: 'push', label: 'Push', sets: 1 }],
+      },
+    ]
+  );
   assert.deepEqual(
     result.muscleGroups.map(({ muscleGroup, sets: setCount }) => [muscleGroup, setCount]),
     [
@@ -135,4 +154,69 @@ test('uses weekly, monthly, and adaptive all-time buckets', () => {
       (bucket) => bucket.key.length === 4
     )
   );
+});
+
+test('stacks set-weighted splits from programmed and custom workouts in one time bucket', () => {
+  const legs: Exercise = {
+    ...exercise,
+    id: 'custom-legs',
+    name: 'My Lower Movement',
+    source: 'custom',
+    muscleContributions: [
+      { muscleGroup: 'quads', role: 'primary', coefficient: 1 },
+      { muscleGroup: 'glutes', role: 'secondary', coefficient: 0.5 },
+    ],
+  };
+  const pushSession = session('push', '2026-07-28T09:00:00.000Z');
+  pushSession.setIds.push('push-set-2');
+  const legSession = session('legs', '2026-07-29T09:00:00.000Z');
+  legSession.name = 'Configured Day A';
+  legSession.workoutDayTemplateId = 'day-a';
+  const legSet = set(legSession.id);
+  legSet.exerciseId = legs.id;
+
+  const result = calculateWorkoutRangeAnalytics({
+    range: '30d',
+    sessions: [legSession, pushSession],
+    workoutSets: {
+      [pushSession.setIds[0]]: set(pushSession.id),
+      'push-set-2': {
+        ...set(pushSession.id),
+        id: 'push-set-2',
+        setNumber: 2,
+      },
+      [legSession.setIds[0]]: legSet,
+    },
+    exercises: { bench: exercise, [legs.id]: legs },
+    programExercises: {},
+    now: new Date('2026-07-29T12:00:00'),
+  });
+
+  const activeBucket = result.buckets.find((bucket) => bucket.sets > 0);
+  assert.equal(activeBucket?.workouts, 2);
+  assert.equal(activeBucket?.sets, 3);
+  assert.deepEqual(activeBucket?.segments, [
+    { category: 'push', label: 'Push', sets: 2 },
+    { category: 'legs', label: 'Legs', sets: 1 },
+  ]);
+});
+
+test('keeps zero-set legacy workouts out of the visible split segments', () => {
+  const empty = session('empty', '2026-07-29T09:00:00.000Z');
+  empty.setIds = [];
+
+  const result = calculateWorkoutRangeAnalytics({
+    range: '7d',
+    sessions: [empty],
+    workoutSets: {},
+    exercises: {},
+    programExercises: {},
+    now: new Date('2026-07-29T12:00:00'),
+  });
+
+  assert.equal(result.workouts, 1);
+  assert.equal(result.sets, 0);
+  assert.equal(result.buckets.length, 7);
+  assert.ok(result.buckets.every((bucket) => bucket.sets === 0));
+  assert.ok(result.buckets.every((bucket) => bucket.segments.length === 0));
 });

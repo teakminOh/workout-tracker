@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { WORKOUT_CATEGORY_COLORS } from '@/constants/workout-category-colors';
 import {
   backfillRecentQuickWorkoutNames,
   inferQuickWorkoutName,
+  inferWorkoutCategory,
   QUICK_WORKOUT_NAME_BACKFILL_VERSION,
 } from '@/features/workouts/workout-name';
 import workoutReducer, { finishCurrentWorkout } from '@/features/workouts/workout-slice';
@@ -38,6 +40,12 @@ const exercise = (
 });
 
 const namingSet = (exerciseId: string): Pick<WorkoutSet, 'exerciseId'> => ({ exerciseId });
+
+test('assigns every workout category a distinct stable chart color', () => {
+  assert.equal(WORKOUT_CATEGORY_COLORS.upper, '#4A90E2');
+  assert.equal(Object.keys(WORKOUT_CATEGORY_COLORS).length, 10);
+  assert.equal(new Set(Object.values(WORKOUT_CATEGORY_COLORS)).size, 10);
+});
 
 test('infers common gym-style workout names from logged muscle contributions', () => {
   const exercises = {
@@ -100,12 +108,17 @@ test('supports legacy custom exercises and ignores exercises without logged sets
   };
 
   assert.equal(inferQuickWorkoutName([namingSet('legacyPull')], exercises), 'Pull Day');
+  assert.equal(inferWorkoutCategory([namingSet('legacyPull')], exercises), 'pull');
 });
 
 test('falls back when logged exercises have no usable muscle data', () => {
   assert.equal(
     inferQuickWorkoutName([namingSet('unknown')], { unknown: { muscleGroups: [] } }),
     'Quick Workout'
+  );
+  assert.equal(
+    inferWorkoutCategory([namingSet('unknown')], { unknown: { muscleGroups: [] } }),
+    'other'
   );
 });
 

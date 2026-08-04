@@ -315,7 +315,12 @@ export default function HomeScreen() {
             ))}
           </View>
 
-          <WorkoutFrequencyChart buckets={weeklyWorkouts.buckets} compact />
+          <View className="gap-2">
+            <ThemedText type="label" className="opacity-60">
+              Training split
+            </ThemedText>
+            <WorkoutFrequencyChart buckets={weeklyWorkouts.buckets} compact />
+          </View>
         </PressableScale>
 
         {mergeReview.isPending && mergeReview.suggestions.length > 0 ? (

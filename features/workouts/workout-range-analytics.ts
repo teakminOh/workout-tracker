@@ -3,6 +3,12 @@ import {
   getSessionSets,
   getSetVolume,
 } from '@/features/workouts/workout-selector-helpers';
+import {
+  inferWorkoutCategory,
+  WORKOUT_CATEGORIES,
+  WORKOUT_CATEGORY_LABELS,
+  type WorkoutCategory,
+} from '@/features/workouts/workout-name';
 import type {
   MuscleGroupBreakdownItem,
   TrainingFocusBreakdown,
@@ -18,6 +24,12 @@ export type WorkoutFrequencyBucket = {
   key: string;
   label: string;
   workouts: number;
+  sets: number;
+  segments: {
+    category: WorkoutCategory;
+    label: string;
+    sets: number;
+  }[];
 };
 
 export type WorkoutRangeAnalytics = {
@@ -100,6 +112,7 @@ const getContributions = (
 type MutableBucket = WorkoutFrequencyBucket & {
   start: number;
   end: number;
+  categorySets: Partial<Record<WorkoutCategory, number>>;
 };
 
 const dateLabel = (date: Date, options: Intl.DateTimeFormatOptions) =>
@@ -117,8 +130,11 @@ const createDailyBuckets = (start: Date, end: Date): MutableBucket[] => {
       key: toLocalDateKey(bucketStart),
       label: dateLabel(bucketStart, { weekday: 'narrow' }),
       workouts: 0,
+      sets: 0,
+      segments: [],
       start: bucketStart.getTime(),
       end: bucketEnd.getTime(),
+      categorySets: {},
     });
     cursor.setDate(cursor.getDate() + 1);
   }
@@ -142,8 +158,11 @@ const createWeeklyBuckets = (start: Date, end: Date): MutableBucket[] => {
       key: toLocalDateKey(bucketStart),
       label: dateLabel(bucketStart, { day: 'numeric', month: 'short' }),
       workouts: 0,
+      sets: 0,
+      segments: [],
       start: bucketStart.getTime(),
       end: bucketEnd.getTime(),
+      categorySets: {},
     });
     cursor.setDate(cursor.getDate() + 7);
   }
@@ -179,8 +198,11 @@ const createCalendarBuckets = (
           ? dateLabel(cursor, { month: 'short' })
           : `${cursor.getFullYear()}`,
       workouts: 0,
+      sets: 0,
+      segments: [],
       start: Math.max(bucketStart.getTime(), start.getTime()),
       end: Math.min(bucketEnd.getTime(), end.getTime()),
+      categorySets: {},
     });
     cursor.setTime(next.getTime());
   }
@@ -294,7 +316,11 @@ export function calculateWorkoutRangeAnalytics({
     const time = new Date(session.startedAt).getTime();
     const bucket = buckets.find((item) => time >= item.start && time <= item.end);
     if (bucket) {
+      const sessionSets = getSessionSets(session, workoutSets);
+      const category = inferWorkoutCategory(sessionSets, exercises);
       bucket.workouts += 1;
+      bucket.sets += sessionSets.length;
+      bucket.categorySets[category] = (bucket.categorySets[category] ?? 0) + sessionSets.length;
     }
   });
 
@@ -333,7 +359,17 @@ export function calculateWorkoutRangeAnalytics({
       0
     ),
     workoutsWithCalories: sessionsWithCalories.length,
-    buckets: buckets.map(({ key, label, workouts }) => ({ key, label, workouts })),
+    buckets: buckets.map(({ key, label, workouts, sets: bucketSets, categorySets }) => ({
+      key,
+      label,
+      workouts,
+      sets: bucketSets,
+      segments: WORKOUT_CATEGORIES.map((category) => ({
+        category,
+        label: WORKOUT_CATEGORY_LABELS[category],
+        sets: categorySets[category] ?? 0,
+      })).filter((segment) => segment.sets > 0),
+    })),
     muscleGroups,
     focus: getFocus(sets, exercises, programExercises),
     startDateKey: start ? toLocalDateKey(start) : null,

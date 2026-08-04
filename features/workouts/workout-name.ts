@@ -3,6 +3,47 @@ import type { Exercise, MuscleGroup, WorkoutSet, WorkoutState } from '@/types/wo
 type ExerciseMuscleData = Pick<Exercise, 'muscleContributions' | 'muscleGroups'>;
 type NamingSet = Pick<WorkoutSet, 'exerciseId'>;
 
+export const WORKOUT_CATEGORIES = [
+  'push',
+  'pull',
+  'legs',
+  'upper',
+  'full_body',
+  'sharms',
+  'shoulders',
+  'arms',
+  'core',
+  'other',
+] as const;
+
+export type WorkoutCategory = (typeof WORKOUT_CATEGORIES)[number];
+
+export const WORKOUT_CATEGORY_LABELS: Record<WorkoutCategory, string> = {
+  push: 'Push',
+  pull: 'Pull',
+  legs: 'Legs',
+  upper: 'Upper',
+  full_body: 'Full Body',
+  sharms: 'Shoulders & Arms',
+  shoulders: 'Shoulders',
+  arms: 'Arms',
+  core: 'Core',
+  other: 'Other',
+};
+
+const workoutNames: Record<WorkoutCategory, string> = {
+  push: 'Push Day',
+  pull: 'Pull Day',
+  legs: 'Leg Day',
+  upper: 'Upper Body',
+  full_body: 'Full Body',
+  sharms: 'Sharms',
+  shoulders: 'Shoulder Day',
+  arms: 'Arm Day',
+  core: 'Core Workout',
+  other: 'Quick Workout',
+};
+
 export const QUICK_WORKOUT_NAME_BACKFILL_VERSION = 1;
 
 const lowerMuscles = new Set<MuscleGroup>([
@@ -44,10 +85,10 @@ const sumMuscles = (scores: Map<MuscleGroup, number>, muscles: Set<MuscleGroup>)
   return total;
 };
 
-export function inferQuickWorkoutName(
+export function inferWorkoutCategory(
   sets: NamingSet[],
   exercises: Record<string, ExerciseMuscleData | undefined>
-): string {
+): WorkoutCategory {
   const scores = new Map<MuscleGroup, number>();
 
   sets.forEach((set) => {
@@ -80,23 +121,23 @@ export function inferQuickWorkoutName(
   const total = body + core;
 
   if (total <= 0) {
-    return 'Quick Workout';
+    return 'other';
   }
 
   if (body > 0 && upper / body >= 0.25 && lower / body >= 0.25) {
-    return 'Full Body';
+    return 'full_body';
   }
 
   if (body > 0 && lower / body >= 0.65) {
-    return 'Leg Day';
+    return 'legs';
   }
 
   if (core / total >= 0.6) {
-    return 'Core Workout';
+    return 'core';
   }
 
   if (upper <= 0) {
-    return 'Quick Workout';
+    return 'other';
   }
 
   const torso = chest + back;
@@ -106,29 +147,36 @@ export function inferQuickWorkoutName(
     chest / torso >= 0.25 &&
     back / torso >= 0.25
   ) {
-    return 'Upper Body';
+    return 'upper';
   }
 
   if (torso / upper <= 0.3) {
     if (shoulders / upper >= 0.25 && arms / upper >= 0.25) {
-      return 'Sharms';
+      return 'sharms';
     }
 
-    return shoulders >= arms ? 'Shoulder Day' : 'Arm Day';
+    return shoulders >= arms ? 'shoulders' : 'arms';
   }
 
   const push = sumMuscles(scores, pushMuscles);
   const pull = sumMuscles(scores, pullMuscles);
 
   if (push >= pull * 1.25) {
-    return 'Push Day';
+    return 'push';
   }
 
   if (pull >= push * 1.25) {
-    return 'Pull Day';
+    return 'pull';
   }
 
-  return 'Upper Body';
+  return 'upper';
+}
+
+export function inferQuickWorkoutName(
+  sets: NamingSet[],
+  exercises: Record<string, ExerciseMuscleData | undefined>
+): string {
+  return workoutNames[inferWorkoutCategory(sets, exercises)];
 }
 
 const getSessionTime = (value: string) => {

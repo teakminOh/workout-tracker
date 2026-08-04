@@ -281,7 +281,7 @@ function WorkoutRangeOverview({
 
       <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
         <View className="flex-row items-center justify-between gap-3">
-          <ThemedText type="label">Workout frequency</ThemedText>
+          <ThemedText type="label">Training split</ThemedText>
           <ThemedText className="text-[12px] opacity-50">
             {rangeLabels[analytics.range]}
           </ThemedText>
