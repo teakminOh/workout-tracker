@@ -13,6 +13,7 @@ const healthStatus = (
   overrides: Partial<HealthConnectStatus> = {}
 ): HealthConnectStatus => ({
   availability: 'available',
+  canReadHistory: false,
   canReadSteps: true,
   canReadWeight: false,
   canWriteActiveCalories: false,

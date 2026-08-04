@@ -4,8 +4,7 @@ import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-n
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { LineChart } from 'react-native-gifted-charts';
 
-import { StepTrendCard } from '@/components/steps/step-trend-card';
-import { ActiveCaloriesTrendCard } from '@/components/activity/active-calories-trend-card';
+import { ActivityStatsSection } from '@/components/activity/activity-stats-section';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
@@ -451,11 +450,11 @@ export default function StatsScreen() {
             analytics={rangeAnalytics}
             onSelectRange={(range) => router.setParams({ range })}
           />
-          <View className="gap-3">
-            <ThemedText type="label">Activity · Last 7 days</ThemedText>
-            <StepTrendCard />
-            <ActiveCaloriesTrendCard />
-          </View>
+          <ActivityStatsSection
+            endDate={rangeAnalytics.endDateKey}
+            range={selectedRange}
+            startDate={rangeAnalytics.startDateKey}
+          />
           <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
             <View className="gap-3">
               <ThemedText type="title">No workout stats yet</ThemedText>
@@ -481,11 +480,11 @@ export default function StatsScreen() {
           onSelectRange={(range) => router.setParams({ range })}
         />
 
-        <View className="gap-3">
-          <ThemedText type="label">Activity · Last 7 days</ThemedText>
-          <StepTrendCard />
-          <ActiveCaloriesTrendCard />
-        </View>
+        <ActivityStatsSection
+          endDate={rangeAnalytics.endDateKey}
+          range={selectedRange}
+          startDate={rangeAnalytics.startDateKey}
+        />
 
         {/* Trends */}
         {exerciseOptions.length > 0 ? (

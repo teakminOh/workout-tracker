@@ -23,6 +23,7 @@ export type HealthConnectAvailability = 'available' | 'updateRequired' | 'unavai
 
 export type HealthConnectStatus = {
   availability: HealthConnectAvailability;
+  canReadHistory: boolean;
   canReadSteps: boolean;
   canReadWeight: boolean;
   canWriteActiveCalories: boolean;
@@ -119,6 +120,7 @@ export async function getHealthConnectStatus(): Promise<HealthConnectStatus> {
   return (
     (await nativeModule?.getHealthConnectStatusAsync()) ?? {
       availability: 'unavailable',
+      canReadHistory: false,
       canReadSteps: false,
       canReadWeight: false,
       canWriteActiveCalories: false,
@@ -133,6 +135,7 @@ export async function requestHealthConnectPermission() {
   return (
     (await nativeModule?.requestHealthConnectPermissionAsync()) ?? {
       availability: 'unavailable' as const,
+      canReadHistory: false,
       canReadSteps: false,
       canReadWeight: false,
       canWriteActiveCalories: false,

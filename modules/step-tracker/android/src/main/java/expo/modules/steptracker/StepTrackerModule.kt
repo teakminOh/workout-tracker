@@ -20,6 +20,7 @@ import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
@@ -29,6 +30,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Period
 import java.time.ZoneId
 
 class StepTrackerModule : Module() {
@@ -189,26 +191,22 @@ class StepTrackerModule : Module() {
 
       val start = LocalDate.parse(startDate)
       val end = LocalDate.parse(endDate)
-      validateDateRange(start, end)
+      require(!end.isBefore(start)) { "endDate must be on or after startDate." }
 
-      buildList<Map<String, Any>> {
-        var date = start
-        while (!date.isAfter(end)) {
-          val result = client.aggregate(
-            AggregateRequest(
-              metrics = setOf(StepsRecord.COUNT_TOTAL),
-              timeRangeFilter = TimeRangeFilter.between(
-                date.atStartOfDay(),
-                date.plusDays(1).atStartOfDay()
-              )
-            )
-          )
-          val steps = (result[StepsRecord.COUNT_TOTAL] ?: 0L)
-            .coerceIn(0L, Int.MAX_VALUE.toLong())
-            .toInt()
-          add(mapOf("date" to date.toString(), "steps" to steps))
-          date = date.plusDays(1)
-        }
+      client.aggregateGroupByPeriod(
+        AggregateGroupByPeriodRequest(
+          metrics = setOf(StepsRecord.COUNT_TOTAL),
+          timeRangeFilter = TimeRangeFilter.between(
+            start.atStartOfDay(),
+            end.plusDays(1).atStartOfDay()
+          ),
+          timeRangeSlicer = Period.ofDays(1)
+        )
+      ).map { result ->
+        val steps = (result.result[StepsRecord.COUNT_TOTAL] ?: 0L)
+          .coerceIn(0L, Int.MAX_VALUE.toLong())
+          .toInt()
+        mapOf("date" to result.startTime.toLocalDate().toString(), "steps" to steps)
       }
     }
 
@@ -370,6 +368,7 @@ class StepTrackerModule : Module() {
     val canReadSteps = grantedPermissions.contains(READ_STEPS_PERMISSION)
     return mapOf(
       "availability" to availability,
+      "canReadHistory" to grantedPermissions.contains(READ_HISTORY_PERMISSION),
       "canReadSteps" to canReadSteps,
       "canReadWeight" to grantedPermissions.contains(READ_WEIGHT_PERMISSION),
       "canWriteActiveCalories" to
@@ -408,6 +407,7 @@ class StepTrackerModule : Module() {
     private const val HEALTH_CONNECT_UPDATE_REQUIRED = "updateRequired"
     private const val HEALTH_CONNECT_UNAVAILABLE = "unavailable"
     private val READ_STEPS_PERMISSION = HealthPermission.getReadPermission(StepsRecord::class)
+    private val READ_HISTORY_PERMISSION = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
     private val READ_WEIGHT_PERMISSION = HealthPermission.getReadPermission(WeightRecord::class)
     private val WRITE_ACTIVE_CALORIES_PERMISSION =
       HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class)
@@ -415,6 +415,7 @@ class StepTrackerModule : Module() {
       HealthPermission.getWritePermission(ExerciseSessionRecord::class)
     private val HEALTH_PERMISSIONS = setOf(
       READ_STEPS_PERMISSION,
+      READ_HISTORY_PERMISSION,
       READ_WEIGHT_PERMISSION,
       WRITE_ACTIVE_CALORIES_PERMISSION,
       WRITE_EXERCISE_PERMISSION

@@ -1,5 +1,6 @@
 import { Platform, View } from 'react-native';
 
+import { DailyActivityBarChart } from '@/components/activity/daily-activity-bar-chart';
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { Palette } from '@/constants/theme';
@@ -10,11 +11,6 @@ import {
 import { useAppSelector } from '@/store/hooks';
 
 const cardStyle = { borderCurve: 'continuous' } as const;
-const dayFormatter = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
-
-function formatDayLabel(dateKey: string) {
-  return dayFormatter.format(new Date(`${dateKey}T12:00:00`));
-}
 
 export function StepTrendCard() {
   const { days, source, sensorStatus, healthConnectStatus, isLoading } = useStepTracker();
@@ -61,29 +57,11 @@ export function StepTrendCard() {
               <ThemedText className="opacity-60">{average.toLocaleString()} average</ThemedText>
             </View>
 
-            <View className="h-36 flex-row items-end gap-2">
-              {days.map((day, index) => {
-                const height = Math.max(4, Math.round((day.steps / maxSteps) * 112));
-                const isToday = index === days.length - 1;
-
-                return (
-                  <View key={day.date} className="flex-1 items-center gap-2">
-                    <ThemedText className="text-[11px] opacity-60">
-                      {day.steps > 0 ? day.steps.toLocaleString() : '0'}
-                    </ThemedText>
-                    <View
-                      className={isToday ? 'w-full rounded-t bg-accent' : 'w-full rounded-t bg-raised'}
-                      style={{ height }}
-                    />
-                    <ThemedText
-                      className="text-[12px]"
-                      style={{ color: isToday ? Palette.accent : Palette.muted }}>
-                      {formatDayLabel(day.date)}
-                    </ThemedText>
-                  </View>
-                );
-              })}
-            </View>
+            <DailyActivityBarChart
+              days={days.map((day) => ({ date: day.date, value: day.steps }))}
+              maxValue={maxSteps}
+              unit="steps"
+            />
 
             {source === 'none' ? (
               <ThemedText className="text-center text-[13px] opacity-60">

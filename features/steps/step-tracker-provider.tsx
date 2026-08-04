@@ -13,6 +13,7 @@ import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import {
   addStepCountListener,
   clearStepHistory,
+  exportSensorHistory,
   getDailySteps,
   getHealthConnectDailySteps,
   getHealthConnectStatus,
@@ -38,11 +39,18 @@ import {
   getWorkoutsEligibleForHealthConnectSync,
   shouldImportHealthConnectWeight,
 } from '@/features/steps/health-connect-sync';
+import { fillDailyStepRange } from '@/features/steps/step-history';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 export const DEFAULT_DAILY_STEP_GOAL = 10_000;
 
 export type StepDataSource = 'healthConnect' | 'sensor' | 'none';
+
+export type StepHistoryResult = {
+  coverageStart: string | null;
+  days: DailyStepTotal[];
+  isComplete: boolean;
+};
 
 type StepTrackerContextValue = {
   days: DailyStepTotal[];
@@ -57,6 +65,8 @@ type StepTrackerContextValue = {
   error: string | null;
   notificationPermissionGranted: boolean | null;
   refresh: () => Promise<void>;
+  loadStepHistory: (startDate: string | null, endDate: string) => Promise<StepHistoryResult>;
+  requestHealthHistoryAccess: () => Promise<boolean>;
   connectHealthConnect: () => Promise<boolean>;
   manageHealthConnect: () => Promise<void>;
   enableSensorTracking: () => Promise<boolean>;
@@ -73,6 +83,7 @@ const initialSensorStatus: StepTrackerStatus = {
 
 const initialHealthConnectStatus: HealthConnectStatus = {
   availability: 'unavailable',
+  canReadHistory: false,
   canReadSteps: false,
   canReadWeight: false,
   canWriteActiveCalories: false,
@@ -166,7 +177,8 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
           nextHealthConnectStatus.availability === 'available' &&
           nextHealthConnectStatus.canReadSteps
         ) {
-          nextHealthConnectDays = await getHealthConnectDailySteps(range.start, range.end);
+          const records = await getHealthConnectDailySteps(range.start, range.end);
+          nextHealthConnectDays = fillDailyStepRange(range.start, range.end, records);
         }
         const hasRecentHealthConnectSteps = nextHealthConnectDays.some((day) => day.steps > 0);
         const useHealthConnectSteps = canUseHealthConnectSteps(
@@ -343,6 +355,79 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
     }
   }, [dispatch, profile?.healthConnectWorkoutSyncEnabledAt, refresh]);
 
+  const requestHealthHistoryAccess = useCallback(async () => {
+    try {
+      const nextStatus = await requestHealthConnectPermission();
+      await refresh();
+      return nextStatus.canReadHistory;
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : 'Unable to request Health Connect history access.'
+      );
+      return false;
+    }
+  }, [refresh]);
+
+  const loadStepHistory = useCallback(
+    async (requestedStart: string | null, endDate: string): Promise<StepHistoryResult> => {
+      if (source === 'none') {
+        return { coverageStart: null, days: [], isComplete: false };
+      }
+
+      if (source === 'sensor') {
+        const history = await exportSensorHistory();
+        const availableDates = Object.keys(history).sort();
+        const firstAvailable = availableDates[0] ?? null;
+        if (!firstAvailable) {
+          return { coverageStart: null, days: [], isComplete: false };
+        }
+        const coverageStart = requestedStart
+          ? requestedStart > firstAvailable
+            ? requestedStart
+            : firstAvailable
+          : firstAvailable;
+        return {
+          coverageStart,
+          days: fillDailyStepRange(
+            coverageStart,
+            endDate,
+            Object.entries(history).map(([date, steps]) => ({ date, steps }))
+          ),
+          isComplete: requestedStart === null || firstAvailable <= requestedStart,
+        };
+      }
+
+      const fallbackStart = getRecentDateRange(30).start;
+      const queryStart = healthConnectStatus.canReadHistory
+        ? (requestedStart ?? '2000-01-01')
+        : requestedStart && requestedStart > fallbackStart
+          ? requestedStart
+          : fallbackStart;
+      const records = await getHealthConnectDailySteps(queryStart, endDate);
+      const firstRecord = records.map((day) => day.date).sort()[0] ?? null;
+      const coverageStart = requestedStart
+        ? healthConnectStatus.canReadHistory
+          ? requestedStart
+          : requestedStart > (firstRecord ?? queryStart)
+            ? requestedStart
+            : (firstRecord ?? queryStart)
+        : firstRecord;
+      if (!coverageStart) {
+        return { coverageStart: null, days: [], isComplete: false };
+      }
+      return {
+        coverageStart,
+        days: fillDailyStepRange(coverageStart, endDate, records),
+        isComplete:
+          healthConnectStatus.canReadHistory &&
+          (requestedStart === null || coverageStart <= requestedStart),
+      };
+    },
+    [healthConnectStatus.canReadHistory, source]
+  );
+
   const manageHealthConnect = useCallback(async () => {
     try {
       await openHealthConnectSettings();
@@ -443,6 +528,8 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
       error,
       notificationPermissionGranted,
       refresh,
+      loadStepHistory,
+      requestHealthHistoryAccess,
       connectHealthConnect,
       manageHealthConnect,
       enableSensorTracking,
@@ -462,6 +549,8 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
       error,
       notificationPermissionGranted,
       refresh,
+      loadStepHistory,
+      requestHealthHistoryAccess,
       connectHealthConnect,
       manageHealthConnect,
       enableSensorTracking,

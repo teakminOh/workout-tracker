@@ -1,15 +1,10 @@
 import { View } from 'react-native';
 
+import { DailyActivityBarChart } from '@/components/activity/daily-activity-bar-chart';
 import { ThemedText } from '@/components/themed-text';
-import { Palette } from '@/constants/theme';
 import { useDailyActiveCalories } from '@/features/activity/use-daily-active-calories';
 
 const cardStyle = { borderCurve: 'continuous' } as const;
-const dayFormatter = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
-
-function formatDayLabel(dateKey: string) {
-  return dayFormatter.format(new Date(`${dateKey}T12:00:00`));
-}
 
 export function ActiveCaloriesTrendCard() {
   const { averageCalories, days, isComplete, totalCalories } = useDailyActiveCalories();
@@ -33,29 +28,11 @@ export function ActiveCaloriesTrendCard() {
           ) : null}
         </View>
 
-        <View className="h-36 flex-row items-end gap-2">
-          {days.map((day, index) => {
-            const height = Math.max(4, Math.round((day.activeCalories / maxCalories) * 112));
-            const isToday = index === days.length - 1;
-
-            return (
-              <View key={day.date} className="flex-1 items-center gap-2">
-                <ThemedText className="text-[11px] opacity-60">
-                  {day.activeCalories.toLocaleString()}
-                </ThemedText>
-                <View
-                  className={isToday ? 'w-full rounded-t bg-accent' : 'w-full rounded-t bg-raised'}
-                  style={{ height }}
-                />
-                <ThemedText
-                  className="text-[12px]"
-                  style={{ color: isToday ? Palette.accent : Palette.muted }}>
-                  {formatDayLabel(day.date)}
-                </ThemedText>
-              </View>
-            );
-          })}
-        </View>
+        <DailyActivityBarChart
+          days={days.map((day) => ({ date: day.date, value: day.activeCalories }))}
+          maxValue={maxCalories}
+          unit="kcal"
+        />
 
         {!isComplete ? (
           <ThemedText className="text-center text-[13px] opacity-60">
