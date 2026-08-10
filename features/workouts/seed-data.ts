@@ -2,6 +2,7 @@ import {
   EXERCISE_CATALOG_VERSION,
   PERSONAL_EXERCISE_CATALOG,
 } from '@/features/workouts/exercise-catalog';
+import { EXERCISE_BEST_SET_CALCULATION_VERSION } from '@/features/workouts/workout-best-set';
 import { QUICK_WORKOUT_NAME_BACKFILL_VERSION } from '@/features/workouts/workout-name';
 import type { WorkoutState } from '@/types/workout';
 
@@ -15,6 +16,8 @@ export const initialWorkoutState: WorkoutState = {
   programExercises: {},
   workoutSessions: {},
   workoutSets: {},
+  exerciseBestSets: {},
+  exerciseBestSetCalculationVersion: EXERCISE_BEST_SET_CALCULATION_VERSION,
   progressionRules: {
     [defaultProgressionRuleId]: {
       id: defaultProgressionRuleId,

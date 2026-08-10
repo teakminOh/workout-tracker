@@ -47,7 +47,7 @@ export const getDateRangeLabel = (startDate: Date, endDate: Date) =>
 export const formatWeight = (weight: number, unit: WorkoutSet['unit']) =>
   unit === 'bodyweight' ? 'BW' : `${weight}${unit}`;
 
-const formatSetWeight = (set: WorkoutSetSummaryItem) => {
+export const formatSetWeight = (set: WorkoutSetSummaryItem) => {
   if (set.unit !== 'bodyweight') {
     return formatWeight(set.weight, set.unit);
   }
@@ -79,13 +79,47 @@ export const getTargetRangeLabel = (programExercise: ProgramExercise) =>
 export const getSetWorkAmount = (set: WorkoutSetSummaryItem) => set.reps ?? set.durationSeconds ?? 0;
 
 export const getSetWorkLabel = (set: WorkoutSetSummaryItem) =>
-  set.durationSeconds !== undefined ? `${set.durationSeconds}s` : `${set.reps ?? 0} reps`;
+  set.durationSeconds !== undefined
+    ? `${set.durationSeconds}s`
+    : `${set.reps ?? 0} ${(set.reps ?? 0) === 1 ? 'rep' : 'reps'}`;
 
 export const getSetVolume = (set: WorkoutSetSummaryItem) => (set.reps ?? 0) * set.weight;
 
-/** Epley estimated one-rep max from a logged set: weight x (1 + reps/30). */
-export const getEstimatedOneRepMax = (set: WorkoutSetSummaryItem) =>
-  set.weight * (1 + (set.reps ?? 0) / 30);
+export const getSetEffectiveLoad = (set: WorkoutSetSummaryItem) => {
+  const load =
+    set.unit === 'bodyweight'
+      ? (set.bodyweightKg ?? set.weight) + (set.addedWeight ?? 0)
+      : set.weight;
+
+  return Number.isFinite(load) ? Math.max(0, load) : 0;
+};
+
+/**
+ * Epley estimated one-rep max in the set's native unit. A logged single is an
+ * actual test, so its one-rep max is exactly the effective load.
+ */
+export const getEstimatedOneRepMax = (set: WorkoutSetSummaryItem) => {
+  const reps = set.reps ?? 0;
+  const load = getSetEffectiveLoad(set);
+
+  if (!Number.isFinite(reps) || reps <= 0 || load <= 0) {
+    return 0;
+  }
+
+  return reps === 1 ? load : load * (1 + reps / 30);
+};
+
+export const getEstimatedOneRepMaxKg = (set: WorkoutSetSummaryItem) => {
+  const estimatedOneRepMax = getEstimatedOneRepMax(set);
+
+  return set.unit === 'lb' ? estimatedOneRepMax * 0.45359237 : estimatedOneRepMax;
+};
+
+export const getSetEffectiveLoadKg = (set: WorkoutSetSummaryItem) => {
+  const effectiveLoad = getSetEffectiveLoad(set);
+
+  return set.unit === 'lb' ? effectiveLoad * 0.45359237 : effectiveLoad;
+};
 
 export const formatWorkoutSet = (set: WorkoutSetSummaryItem) =>
   `${formatSetWeight(set)} x ${getSetWorkLabel(set)}`;

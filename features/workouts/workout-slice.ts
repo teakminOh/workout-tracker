@@ -2,6 +2,14 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import { initialWorkoutState } from '@/features/workouts/seed-data';
 import {
+  clearExerciseBestSets,
+  considerWorkoutSetForExerciseBests,
+  deleteExerciseBestSets,
+  ensureCurrentExerciseBestSets,
+  isWorkoutSetCachedAsBest,
+  recalculateExerciseBestSets,
+} from '@/features/workouts/workout-best-set';
+import {
   getWorkoutAutoPauseTime,
   isWorkoutPaused,
 } from '@/features/workouts/workout-timing';
@@ -170,7 +178,7 @@ export const workoutSlice = createSlice({
   initialState: initialWorkoutState,
   reducers: {
     hydrateWorkoutState(_state, action: PayloadAction<WorkoutState>) {
-      return {
+      const hydratedState: WorkoutState = {
         ...initialWorkoutState,
         ...action.payload,
         exercises: {
@@ -182,7 +190,12 @@ export const workoutSlice = createSlice({
           ...action.payload.progressionRules,
         },
         activeWorkoutSessionId: action.payload.activeWorkoutSessionId ?? null,
+        exerciseBestSets: action.payload.exerciseBestSets,
+        exerciseBestSetCalculationVersion:
+          action.payload.exerciseBestSetCalculationVersion,
       };
+      ensureCurrentExerciseBestSets(hydratedState);
+      return hydratedState;
     },
     createWorkoutProgram(state, action: PayloadAction<CreateWorkoutProgramInput>) {
       const now = new Date().toISOString();
@@ -271,9 +284,21 @@ export const workoutSlice = createSlice({
         : null;
 
       if (activeSession && activeSession.programId === program.id) {
+        const exerciseIdsToRecalculate = new Set<string>();
+
+        activeSession.setIds.forEach((setId) => {
+          const set = state.workoutSets[setId];
+
+          if (set && isWorkoutSetCachedAsBest(state, setId)) {
+            exerciseIdsToRecalculate.add(set.exerciseId);
+          }
+        });
         activeSession.status = 'discarded';
         activeSession.endedAt = new Date().toISOString();
         state.activeWorkoutSessionId = null;
+        exerciseIdsToRecalculate.forEach((exerciseId) =>
+          recalculateExerciseBestSets(state, exerciseId)
+        );
       }
     },
     addWorkoutDay(state, action: PayloadAction<AddWorkoutDayInput>) {
@@ -631,12 +656,18 @@ export const workoutSlice = createSlice({
           return set?.exerciseId === exerciseId && !set.programExerciseId;
         })
       );
+      const shouldRecalculateBest = [...removedSetIds].some((setId) =>
+        isWorkoutSetCachedAsBest(state, setId)
+      );
 
       removedSetIds.forEach((setId) => {
         delete state.workoutSets[setId];
       });
       activeSession.setIds = activeSession.setIds.filter((setId) => !removedSetIds.has(setId));
       renumberSessionSets(state, activeSession);
+      if (shouldRecalculateBest) {
+        recalculateExerciseBestSets(state, exerciseId);
+      }
     },
     addSet(state, action: PayloadAction<AddSetInput>) {
       const activeSession = state.activeWorkoutSessionId
@@ -683,6 +714,7 @@ export const workoutSlice = createSlice({
       }
       activeSession.setIds.push(setId);
       activeSession.lastActivityAt = completedAt;
+      considerWorkoutSetForExerciseBests(state, setId);
     },
     updateSet(state, action: PayloadAction<UpdateSetInput>) {
       const activeSession = state.activeWorkoutSessionId
@@ -703,6 +735,8 @@ export const workoutSlice = createSlice({
         return;
       }
 
+      const wasCachedAsBest = isWorkoutSetCachedAsBest(state, set.id);
+
       if (action.payload.durationSeconds !== undefined) {
         set.durationSeconds = action.payload.durationSeconds;
         delete set.reps;
@@ -714,6 +748,11 @@ export const workoutSlice = createSlice({
       set.bodyweightKg = action.payload.bodyweightKg;
       set.addedWeight = action.payload.addedWeight;
       set.powerQuality = action.payload.powerQuality;
+      if (wasCachedAsBest) {
+        recalculateExerciseBestSets(state, set.exerciseId);
+      } else {
+        considerWorkoutSetForExerciseBests(state, set.id);
+      }
     },
     deleteSet(state, action: PayloadAction<DeleteSetInput>) {
       const activeSession = state.activeWorkoutSessionId
@@ -728,12 +767,23 @@ export const workoutSlice = createSlice({
         return;
       }
 
+      const set = state.workoutSets[action.payload.setId];
+      if (!set) {
+        return;
+      }
+      const exerciseId = set.exerciseId;
+      const wasCachedAsBest = isWorkoutSetCachedAsBest(state, set.id);
+
       delete state.workoutSets[action.payload.setId];
       activeSession.setIds = activeSession.setIds.filter((setId) => setId !== action.payload.setId);
 
       renumberSessionSets(state, activeSession);
+      if (wasCachedAsBest) {
+        recalculateExerciseBestSets(state, exerciseId);
+      }
     },
     clearCurrentWorkout(state) {
+      const exerciseIdsToRecalculate = new Set<string>();
       if (state.activeWorkoutSessionId) {
         const activeSession = state.workoutSessions[state.activeWorkoutSessionId];
 
@@ -741,6 +791,12 @@ export const workoutSlice = createSlice({
           activeSession &&
           !pauseIfWorkoutInactivityExpired(state, activeSession, new Date().toISOString())
         ) {
+          activeSession.setIds.forEach((setId) => {
+            const set = state.workoutSets[setId];
+            if (set && isWorkoutSetCachedAsBest(state, setId)) {
+              exerciseIdsToRecalculate.add(set.exerciseId);
+            }
+          });
           activeSession.status = 'discarded';
           activeSession.endedAt = new Date().toISOString();
         } else if (activeSession) {
@@ -749,6 +805,9 @@ export const workoutSlice = createSlice({
       }
 
       state.activeWorkoutSessionId = null;
+      exerciseIdsToRecalculate.forEach((exerciseId) =>
+        recalculateExerciseBestSets(state, exerciseId)
+      );
     },
     finishCurrentWorkout(state, action: PayloadAction<FinishWorkoutSessionInput>) {
       if (!state.activeWorkoutSessionId) {
@@ -827,7 +886,14 @@ export const workoutSlice = createSlice({
     restoreWorkoutState(_state, action: PayloadAction<WorkoutState>) {
       // Replace the whole slice with a previously captured snapshot. Used to
       // discard in-editor changes back to how the program was when opened.
-      return action.payload;
+      const restoredState: WorkoutState = {
+        ...action.payload,
+        exerciseBestSets: action.payload.exerciseBestSets
+          ? { ...action.payload.exerciseBestSets }
+          : undefined,
+      };
+      ensureCurrentExerciseBestSets(restoredState);
+      return restoredState;
     },
     createExercise(state, action: PayloadAction<CreateExerciseInput>) {
       const now = new Date().toISOString();
@@ -910,6 +976,7 @@ export const workoutSlice = createSlice({
       // Permanently purge the exercise from the library, every program that
       // uses it, and all logged history/analytics.
       delete state.exercises[exerciseId];
+      deleteExerciseBestSets(state, exerciseId);
 
       const affectedDayIds = new Set<string>();
       Object.values(state.programExercises).forEach((programExercise) => {
@@ -1018,6 +1085,8 @@ export const workoutSlice = createSlice({
         (pair) => !pair.startsWith(`${sourceExerciseId}:`)
       );
       delete state.exercises[sourceExerciseId];
+      deleteExerciseBestSets(state, sourceExerciseId);
+      recalculateExerciseBestSets(state, targetExerciseId);
     },
     dismissExerciseMergeSuggestion(
       state,
@@ -1047,6 +1116,7 @@ export const workoutSlice = createSlice({
       state.workoutSets = {};
       state.workoutSessions = {};
       state.activeWorkoutSessionId = null;
+      clearExerciseBestSets(state);
     },
     hideWorkoutFromHistory(state, action: PayloadAction<string>) {
       // Soft-hide from the History list only — the session keeps feeding analytics.
@@ -1087,26 +1157,36 @@ export const workoutSlice = createSlice({
       // Drop a mis-logged exercise (all its sets in this one workout) from analytics.
       const { sessionId, exerciseId } = action.payload;
       const now = new Date().toISOString();
+      let shouldRecalculateBest = false;
 
       Object.values(state.workoutSets).forEach((set) => {
         if (set.workoutSessionId === sessionId && set.exerciseId === exerciseId) {
+          shouldRecalculateBest ||= isWorkoutSetCachedAsBest(state, set.id);
           set.excludedFromAnalytics = true;
           set.excludedAt = now;
         }
       });
+      if (shouldRecalculateBest) {
+        recalculateExerciseBestSets(state, exerciseId);
+      }
     },
     restoreExerciseToAnalytics(
       state,
       action: PayloadAction<{ sessionId: string; exerciseId: string }>
     ) {
       const { sessionId, exerciseId } = action.payload;
+      let didRestore = false;
 
       Object.values(state.workoutSets).forEach((set) => {
         if (set.workoutSessionId === sessionId && set.exerciseId === exerciseId) {
           set.excludedFromAnalytics = false;
           set.excludedAt = undefined;
+          didRestore = true;
         }
       });
+      if (didRestore) {
+        recalculateExerciseBestSets(state, exerciseId);
+      }
     },
     resetAnalytics(state) {
       // The only destructive action: wipe all logged workouts, derived stats, and
@@ -1116,6 +1196,7 @@ export const workoutSlice = createSlice({
       state.workoutSessions = {};
       state.earnedAchievementIds = [];
       state.activeWorkoutSessionId = null;
+      clearExerciseBestSets(state);
     },
     markAchievementsEarned(state, action: PayloadAction<string[]>) {
       const earned = new Set(state.earnedAchievementIds ?? []);

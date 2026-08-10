@@ -5,6 +5,10 @@ import {
   PERSONAL_EXERCISE_CATALOG,
   PERSONAL_EXERCISE_IDS,
 } from '@/features/workouts/exercise-catalog';
+import {
+  ensureCurrentExerciseBestSets,
+  needsExerciseBestSetRebuild,
+} from '@/features/workouts/workout-best-set';
 import { backfillRecentQuickWorkoutNames } from '@/features/workouts/workout-name';
 import {
   hasStoredRecoveryData,
@@ -160,6 +164,7 @@ export function migrateWorkoutState(state: WorkoutState): WorkoutState {
   state.exerciseCatalogReviewVersion ??= 0;
   state.dismissedExerciseMergePairs ??= [];
   backfillRecentQuickWorkoutNames(state);
+  ensureCurrentExerciseBestSets(state);
 
   return state;
 }
@@ -209,11 +214,13 @@ export async function parseStoredWorkoutEnvelope(raw: string) {
     throw new Error('The saved workout data failed its integrity check.');
   }
 
+  const workoutState = JSON.parse(JSON.stringify(parsed.workoutState)) as WorkoutState;
+  const didMigrate = needsExerciseBestSetRebuild(workoutState);
+
   return {
     envelope: parsed as StoredWorkoutEnvelope,
-    state: migrateWorkoutState(
-      JSON.parse(JSON.stringify(parsed.workoutState)) as WorkoutState
-    ),
+    state: migrateWorkoutState(workoutState),
+    didMigrate,
   };
 }
 
@@ -228,9 +235,12 @@ export async function loadWorkoutState(): Promise<WorkoutStorageLoadResult> {
   if (primaryRaw) {
     try {
       const stored = await parseStoredWorkoutEnvelope(primaryRaw);
+      const envelope = stored.didMigrate
+        ? await rotateAndWriteState(stored.state, primaryRaw)
+        : stored.envelope;
       setPersistenceStatus({
         error: null,
-        lastSavedAt: stored.envelope.savedAt,
+        lastSavedAt: envelope.savedAt,
         recoveredFrom: null,
       });
       persistenceEnabled = true;
@@ -243,10 +253,13 @@ export async function loadWorkoutState(): Promise<WorkoutStorageLoadResult> {
             continue;
           }
 
-          await AsyncStorage.setItem(primaryWorkoutStorageKey, JSON.stringify(recovery.envelope));
+          const envelope = recovery.didMigrate
+            ? await createStoredWorkoutEnvelope(recovery.state)
+            : recovery.envelope;
+          await AsyncStorage.setItem(primaryWorkoutStorageKey, JSON.stringify(envelope));
           setPersistenceStatus({
             error: null,
-            lastSavedAt: recovery.envelope.savedAt,
+            lastSavedAt: envelope.savedAt,
             recoveredFrom: recoveryKey,
           });
           persistenceEnabled = true;
@@ -303,10 +316,13 @@ export async function loadWorkoutState(): Promise<WorkoutStorageLoadResult> {
       }
       const recovery = await parseStoredWorkoutEnvelope(rawRecovery);
 
-      await AsyncStorage.setItem(primaryWorkoutStorageKey, JSON.stringify(recovery.envelope));
+      const envelope = recovery.didMigrate
+        ? await createStoredWorkoutEnvelope(recovery.state)
+        : recovery.envelope;
+      await AsyncStorage.setItem(primaryWorkoutStorageKey, JSON.stringify(envelope));
       setPersistenceStatus({
         error: null,
-        lastSavedAt: recovery.envelope.savedAt,
+        lastSavedAt: envelope.savedAt,
         recoveredFrom: recoveryKey,
       });
       persistenceEnabled = true;
@@ -356,7 +372,10 @@ export async function loadWorkoutState(): Promise<WorkoutStorageLoadResult> {
   return { kind: 'fresh', state: null };
 }
 
-const rotateAndWriteState = async (workoutState: WorkoutState) => {
+const rotateAndWriteState = async (
+  workoutState: WorkoutState,
+  validatedPrimaryRaw?: string
+) => {
   const envelope = await createStoredWorkoutEnvelope(workoutState);
   const [primary, recovery0, recovery1] = await AsyncStorage.multiGet([
     primaryWorkoutStorageKey,
@@ -372,11 +391,15 @@ const rotateAndWriteState = async (workoutState: WorkoutState) => {
     rotation.push([recoveryStorageKeys[1], recovery0[1]]);
   }
   if (primary[1]) {
-    try {
-      await parseStoredWorkoutEnvelope(primary[1]);
+    if (primary[1] === validatedPrimaryRaw) {
       rotation.push([recoveryStorageKeys[0], primary[1]]);
-    } catch {
-      // Never rotate a corrupt primary over a valid recovery snapshot.
+    } else {
+      try {
+        await parseStoredWorkoutEnvelope(primary[1]);
+        rotation.push([recoveryStorageKeys[0], primary[1]]);
+      } catch {
+        // Never rotate a corrupt primary over a valid recovery snapshot.
+      }
     }
   }
 
@@ -389,6 +412,7 @@ const rotateAndWriteState = async (workoutState: WorkoutState) => {
     isSaving: false,
     lastSavedAt: envelope.savedAt,
   });
+  return envelope;
 };
 
 const drainPendingSave = () => {

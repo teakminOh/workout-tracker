@@ -192,6 +192,13 @@ export type WorkoutSet = {
   excludedAt?: string;
 };
 
+export type ExerciseBestSetRecord = {
+  /** Logged set with the highest all-time estimated one-rep max. */
+  bestSetId: string;
+  /** Heaviest logged one-rep set, when one exists. */
+  testedOneRepMaxSetId?: string;
+};
+
 export type ProgressionRule = {
   id: string;
   name: string;
@@ -209,6 +216,10 @@ export type WorkoutState = {
   programExercises: Record<string, ProgramExercise>;
   workoutSessions: Record<string, WorkoutSession>;
   workoutSets: Record<string, WorkoutSet>;
+  /** Materialized all-time bests so workout logging does not rescan history. */
+  exerciseBestSets?: Record<string, ExerciseBestSetRecord>;
+  /** Rebuild trigger when best-set scoring rules change. */
+  exerciseBestSetCalculationVersion?: number;
   progressionRules: Record<string, ProgressionRule>;
   activeWorkoutSessionId: string | null;
   /** Set after creating a library exercise so the picker can auto-select it. */

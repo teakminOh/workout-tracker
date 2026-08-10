@@ -2,6 +2,7 @@ import { createSelector } from '@reduxjs/toolkit';
 
 import {
   formatWeight,
+  formatSetWeight,
   formatWorkoutSet,
   formatWorkoutSetsSummary,
   getBestSet,
@@ -127,7 +128,8 @@ export type LastExerciseReference = {
   exerciseId: string;
   dateLabel: string;
   setsLabel: string;
-  bestSetLabel: string;
+  bestSetLabel?: string;
+  testedOneRepMaxLabel?: string;
   suggestion: string;
   suggestedSets: SuggestedWorkoutSet[];
 };
@@ -213,6 +215,7 @@ const emptyExerciseHistoryOptions: ExerciseHistoryOption[] = [];
 const emptyExerciseTrend: ExerciseTrendPoint[] = [];
 const emptySessionPersonalRecords: SessionPersonalRecord[] = [];
 const emptyExerciseLibrary: ExerciseLibraryItem[] = [];
+const emptyExerciseBestSets: NonNullable<WorkoutState['exerciseBestSets']> = {};
 
 const minimumWeeklyWorkingSets = 10;
 const maximumWeeklyWorkingSets = 20;
@@ -247,6 +250,8 @@ const selectProgramExercises = (state: RootState) => state.workout.programExerci
 const selectWorkoutSessions = (state: RootState) => state.workout.workoutSessions;
 const selectWorkoutSetsById = (state: RootState) => state.workout.workoutSets;
 const selectProgressionRules = (state: RootState) => state.workout.progressionRules;
+const selectExerciseBestSets = (state: RootState) =>
+  state.workout.exerciseBestSets ?? emptyExerciseBestSets;
 const selectWorkoutState = (state: RootState) => state.workout;
 
 const getExerciseMuscleContributions = (
@@ -325,6 +330,45 @@ const getProgramExercisesForDay = (
         !programExercise.isArchived
     )
     .sort((a, b) => a.order - b.order);
+
+const formatOneRepMax = (set: WorkoutSet) => {
+  const value = Math.round(getEstimatedOneRepMax(set));
+
+  return set.unit === 'bodyweight' ? `${value}kg total` : formatWeight(value, set.unit);
+};
+
+const getExerciseBestSetLabels = ({
+  exerciseBestSets,
+  exerciseId,
+  workoutSets,
+}: {
+  exerciseBestSets: NonNullable<WorkoutState['exerciseBestSets']>;
+  exerciseId: string;
+  workoutSets: WorkoutState['workoutSets'];
+}): Pick<LastExerciseReference, 'bestSetLabel' | 'testedOneRepMaxLabel'> => {
+  const record = exerciseBestSets[exerciseId];
+  const bestSet = record ? workoutSets[record.bestSetId] : null;
+
+  if (!record || !bestSet) {
+    return {};
+  }
+
+  const isTestedOneRepMax = bestSet.reps === 1;
+  const bestSetLabel = `${formatWorkoutSet(bestSet)} · ${
+    isTestedOneRepMax ? 'tested' : 'est.'
+  } 1RM ${formatOneRepMax(bestSet)}`;
+  const testedSet = record.testedOneRepMaxSetId
+    ? workoutSets[record.testedOneRepMaxSetId]
+    : null;
+  const testedOneRepMaxLabel =
+    testedSet && testedSet.id !== bestSet.id
+      ? testedSet.unit === 'bodyweight'
+        ? `${formatSetWeight(testedSet)} · ${formatOneRepMax(testedSet)}`
+        : formatOneRepMax(testedSet)
+      : undefined;
+
+  return { bestSetLabel, testedOneRepMaxLabel };
+};
 
 const getPlannedExercisesForDay = ({
   activeSession,
@@ -622,6 +666,7 @@ export const selectActiveSessionExerciseReferences = createSelector(
     selectActiveWorkoutSession,
     selectExercises,
     selectProgressionRules,
+    selectExerciseBestSets,
   ],
   (
     activeDay,
@@ -631,7 +676,8 @@ export const selectActiveSessionExerciseReferences = createSelector(
     allCompletedSessions,
     activeSession,
     exercises,
-    progressionRules
+    progressionRules,
+    exerciseBestSets
   ): LastExerciseReference[] => {
     if (isFreestyleSession(activeSession)) {
       const references = getFreestyleExerciseData({
@@ -646,13 +692,18 @@ export const selectActiveSessionExerciseReferences = createSelector(
           }
 
           const suggestedSets = getFreestyleSuggestedSets(lastPerformance.sets);
+          const bestSetLabels = getExerciseBestSetLabels({
+            exerciseBestSets,
+            exerciseId: programExercise.exerciseId,
+            workoutSets,
+          });
 
           return {
             programExerciseId: programExercise.id,
             exerciseId: programExercise.exerciseId,
             dateLabel: getDateLabel(new Date(lastPerformance.session.startedAt)),
             setsLabel: formatWorkoutSetsSummary(lastPerformance.sets),
-            bestSetLabel: formatWorkoutSet(getBestSet(lastPerformance.sets)),
+            ...bestSetLabels,
             suggestion: `Prefilled from ${getDateLabel(
               new Date(lastPerformance.session.startedAt)
             )}`,
@@ -675,7 +726,7 @@ export const selectActiveSessionExerciseReferences = createSelector(
     }
 
     const references = plannedExercises
-      .map((programExercise) => {
+      .map((programExercise): LastExerciseReference | null => {
         const lastPerformance = getMostRecentCompletedSetsForExercise({
           completedSessions,
           exerciseId: programExercise.exerciseId,
@@ -692,13 +743,18 @@ export const selectActiveSessionExerciseReferences = createSelector(
           sets: lastPerformance.sets,
         });
         const suggestedSets = getFreestyleSuggestedSets(lastPerformance.sets);
+        const bestSetLabels = getExerciseBestSetLabels({
+          exerciseBestSets,
+          exerciseId: programExercise.exerciseId,
+          workoutSets,
+        });
 
         return {
           programExerciseId: programExercise.id,
           exerciseId: programExercise.exerciseId,
           dateLabel: getDateLabel(new Date(lastPerformance.session.startedAt)),
           setsLabel: formatWorkoutSetsSummary(lastPerformance.sets),
-          bestSetLabel: formatWorkoutSet(getBestSet(lastPerformance.sets)),
+          ...bestSetLabels,
           suggestion: getSuggestedSetText(lastPerformance.sets, progressionSets),
           suggestedSets,
         };

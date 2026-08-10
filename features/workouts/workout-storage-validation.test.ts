@@ -11,6 +11,62 @@ test('accepts the current workout state structure', () => {
   assert.equal(validateWorkoutState(initialWorkoutState), true);
 });
 
+test('accepts legacy workout state without the best-set cache', () => {
+  const state = structuredClone(initialWorkoutState);
+
+  delete state.exerciseBestSets;
+  delete state.exerciseBestSetCalculationVersion;
+
+  assert.equal(validateWorkoutState(state), true);
+});
+
+test('validates best-set cache references', () => {
+  const state = structuredClone(initialWorkoutState);
+  state.workoutSessions.session = {
+    id: 'session',
+    name: 'Workout',
+    startedAt: '2026-07-27T10:00:00.000Z',
+    endedAt: '2026-07-27T11:00:00.000Z',
+    setIds: ['best', 'tested'],
+    status: 'completed',
+  };
+  state.workoutSets.best = {
+    id: 'best',
+    workoutSessionId: 'session',
+    exerciseId: 'bench-press',
+    setNumber: 1,
+    reps: 4,
+    weight: 40,
+    unit: 'kg',
+    completedAt: '2026-07-27T10:10:00.000Z',
+  };
+  state.workoutSets.tested = {
+    id: 'tested',
+    workoutSessionId: 'session',
+    exerciseId: 'bench-press',
+    setNumber: 2,
+    reps: 1,
+    weight: 42,
+    unit: 'kg',
+    completedAt: '2026-07-27T10:15:00.000Z',
+  };
+  state.exerciseBestSets = {
+    'bench-press': {
+      bestSetId: 'best',
+      testedOneRepMaxSetId: 'tested',
+    },
+  };
+
+  assert.equal(validateWorkoutState(state), true);
+
+  state.exerciseBestSets['bench-press'].testedOneRepMaxSetId = 'best';
+  assert.equal(validateWorkoutState(state), false);
+
+  state.exerciseBestSets['bench-press'].testedOneRepMaxSetId = 'tested';
+  state.exerciseBestSets['bench-press'].bestSetId = 'missing';
+  assert.equal(validateWorkoutState(state), false);
+});
+
 test('rejects a session that references a missing set', () => {
   const state = structuredClone(initialWorkoutState);
   state.workoutSessions.session = {

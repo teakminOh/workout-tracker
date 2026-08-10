@@ -66,6 +66,7 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
   const templates = value.workoutDayTemplates as Record<string, unknown>;
   const programExercises = value.programExercises as Record<string, unknown>;
   const progressionRules = value.progressionRules as Record<string, unknown>;
+  const exerciseBestSets = value.exerciseBestSets;
   const activeSession =
     typeof value.activeWorkoutSessionId === 'string'
       ? sessions[value.activeWorkoutSessionId]
@@ -189,12 +190,39 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
     )
   );
 
+  const exerciseBestSetsValid =
+    exerciseBestSets === undefined ||
+    (isRecord(exerciseBestSets) &&
+      Object.entries(exerciseBestSets).every(([exerciseId, record]) => {
+        if (!isRecord(record) || !(exerciseId in exercises)) {
+          return false;
+        }
+
+        const bestSet =
+          typeof record.bestSetId === 'string' ? sets[record.bestSetId] : undefined;
+        const testedSet =
+          typeof record.testedOneRepMaxSetId === 'string'
+            ? sets[record.testedOneRepMaxSetId]
+            : undefined;
+
+        return Boolean(
+          typeof record.bestSetId === 'string' &&
+            isRecord(bestSet) &&
+            bestSet.exerciseId === exerciseId &&
+            (record.testedOneRepMaxSetId === undefined ||
+              (isRecord(testedSet) &&
+                testedSet.exerciseId === exerciseId &&
+                testedSet.reps === 1))
+        );
+      }));
+
   return (
     exercisesValid &&
     programsValid &&
     templatesValid &&
     programExercisesValid &&
     progressionRulesValid &&
+    exerciseBestSetsValid &&
     everyEntity(sessions, (id, session) =>
       Boolean(
         session.id === id &&
@@ -274,6 +302,7 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
       isStringArray(value.earnedAchievementIds)) &&
     isOptionalFiniteNumber(value.exerciseCatalogReviewVersion) &&
     isOptionalFiniteNumber(value.quickWorkoutNamingVersion) &&
+    isOptionalFiniteNumber(value.exerciseBestSetCalculationVersion) &&
     (value.dismissedExerciseMergePairs === undefined ||
       isStringArray(value.dismissedExerciseMergePairs))
   );

@@ -1256,9 +1256,16 @@ export default function StartWorkoutScreen() {
                   Last ({selectedLastExerciseReference.dateLabel}):{' '}
                   {selectedLastExerciseReference.setsLabel}
                 </ThemedText>
-                <ThemedText className="text-[13px] leading-5 opacity-60">
-                  Best set: {selectedLastExerciseReference.bestSetLabel}
-                </ThemedText>
+                {selectedLastExerciseReference.bestSetLabel ? (
+                  <ThemedText className="text-[13px] leading-5 opacity-60">
+                    Best set: {selectedLastExerciseReference.bestSetLabel}
+                  </ThemedText>
+                ) : null}
+                {selectedLastExerciseReference.testedOneRepMaxLabel ? (
+                  <ThemedText className="text-[13px] leading-5 opacity-60">
+                    Tested 1RM: {selectedLastExerciseReference.testedOneRepMaxLabel}
+                  </ThemedText>
+                ) : null}
                 <ThemedText
                   className="text-[13px] leading-5"
                   style={{ color: Palette.accent }}>

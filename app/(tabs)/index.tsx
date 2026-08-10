@@ -1,6 +1,14 @@
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, ScrollView, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -37,9 +45,56 @@ import { formatDuration } from '@/utils/workout-formatters';
 
 const cardStyle = { borderCurve: 'continuous' } as const;
 
+type StepRefreshButtonProps = {
+  isRefreshing: boolean;
+  onPress: () => void;
+};
+
+function StepRefreshButton({ isRefreshing, onPress }: StepRefreshButtonProps) {
+  const rotation = useSharedValue(0);
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.value}deg` }],
+  }));
+
+  useEffect(() => {
+    if (isRefreshing) {
+      rotation.value = 0;
+      rotation.value = withRepeat(
+        withTiming(360, { duration: 800, easing: Easing.linear }),
+        -1,
+        false
+      );
+    } else {
+      cancelAnimation(rotation);
+      rotation.value = 0;
+    }
+
+    return () => cancelAnimation(rotation);
+  }, [isRefreshing, rotation]);
+
+  return (
+    <PressableScale
+      accessibilityHint="Reads the latest step total available in Health Connect"
+      accessibilityLabel={
+        isRefreshing ? 'Refreshing steps from Health Connect' : 'Refresh steps from Health Connect'
+      }
+      accessibilityRole="button"
+      accessibilityState={{ busy: isRefreshing, disabled: isRefreshing }}
+      className="h-10 w-10 shrink-0 items-center justify-center rounded-full bg-raised"
+      disabled={isRefreshing}
+      scaleTo={0.85}
+      onPress={onPress}>
+      <Animated.View style={animatedStyle}>
+        <Icon name="refresh-cw" size={18} color={Palette.accent} />
+      </Animated.View>
+    </PressableScale>
+  );
+}
+
 export default function HomeScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const [isRefreshingSteps, setIsRefreshingSteps] = useState(false);
   const programs = useAppSelector(selectProgramSummaries);
   const activeSession = useAppSelector(selectActiveWorkoutSession);
   const currentLocalDay = useCurrentLocalDay();
@@ -63,13 +118,29 @@ export default function HomeScreen() {
     notificationPermissionGranted,
     connectHealthConnect,
     enableSensorTracking,
+    refresh: refreshStepTracker,
   } = useStepTracker();
+  const canRefreshHealthConnect =
+    healthConnectStatus.availability === 'available' && healthConnectStatus.canReadSteps;
 
   useEffect(() => {
     if (mergeReview.isPending && mergeReview.suggestions.length === 0) {
       dispatch(completeExerciseCatalogReview(EXERCISE_CATALOG_VERSION));
     }
   }, [dispatch, mergeReview.isPending, mergeReview.suggestions.length]);
+
+  const handleRefreshSteps = async () => {
+    if (isRefreshingSteps || !canRefreshHealthConnect) {
+      return;
+    }
+
+    setIsRefreshingSteps(true);
+    try {
+      await refreshStepTracker();
+    } finally {
+      setIsRefreshingSteps(false);
+    }
+  };
 
   const handleStartFreestyle = () => {
     if (activeSession) {
@@ -107,18 +178,28 @@ export default function HomeScreen() {
         keyboardShouldPersistTaps="handled">
         {Platform.OS === 'android' ? (
           <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
-            <View className="flex-row items-center justify-between gap-3">
-              <View className="flex-row items-center gap-2">
-                <Icon name="activity" size={20} color={Palette.accent} />
-                <ThemedText type="label">Today&apos;s steps</ThemedText>
-              </View>
-              {stepSource !== 'none' ? (
-                <View className="flex-row items-center gap-1">
-                  <View className="h-2 w-2 rounded-full bg-accent" />
-                  <ThemedText className="text-[12px] opacity-60">
-                    {stepSource === 'healthConnect' ? 'Health Connect' : 'Phone sensor'}
+            <View className="flex-row items-center gap-3">
+              <View className="min-w-0 flex-1 gap-1">
+                <View className="min-w-0 flex-row items-center gap-2">
+                  <Icon name="activity" size={20} color={Palette.accent} />
+                  <ThemedText type="label" className="min-w-0 flex-1">
+                    Today&apos;s steps
                   </ThemedText>
                 </View>
+                {stepSource !== 'none' ? (
+                  <View className="ml-7 min-w-0 flex-row items-center gap-1">
+                    <View className="h-2 w-2 shrink-0 rounded-full bg-accent" />
+                    <ThemedText className="min-w-0 flex-1 text-[12px] opacity-60">
+                      {stepSource === 'healthConnect' ? 'Health Connect' : 'Phone sensor'}
+                    </ThemedText>
+                  </View>
+                ) : null}
+              </View>
+              {canRefreshHealthConnect ? (
+                <StepRefreshButton
+                  isRefreshing={isRefreshingSteps}
+                  onPress={() => void handleRefreshSteps()}
+                />
               ) : null}
             </View>
 
@@ -157,8 +238,9 @@ export default function HomeScreen() {
                 {healthConnectStatus.availability === 'available' ? (
                   healthConnectStatus.canReadSteps ? (
                     <ThemedText className="opacity-60">
-                      Health Connect is connected but has no recent step data on this phone. Use a
-                      compatible fitness app or enable the phone tracker below.
+                      Health Connect is connected but has no recent step data. In Google Fit,
+                      enable Sync Fit with Health Connect, then tap refresh above—or use the phone
+                      tracker below.
                     </ThemedText>
                   ) : (
                     <>
