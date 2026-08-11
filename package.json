@@ -11,7 +11,7 @@
     "test:calories": "tsx --test features/workouts/workout-calories.test.ts",
     "test:activity": "tsx --test features/activity/activity-calories.test.ts features/activity/activity-range-summary.test.ts features/activity/activity-value-format.test.ts features/steps/health-connect-sync.test.ts features/steps/step-history.test.ts",
     "test:data": "tsx --test features/workouts/workout-storage-validation.test.ts",
-    "test:workouts": "tsx --test features/workouts/exercise-progress.test.ts features/workouts/workout-best-set.test.ts features/workouts/workout-calories.test.ts features/workouts/workout-name.test.ts features/workouts/workout-pause.test.ts features/workouts/workout-range-analytics.test.ts features/workouts/workout-timing.test.ts"
+    "test:workouts": "tsx --test features/workouts/exercise-progress.test.ts features/workouts/workout-best-set.test.ts features/workouts/workout-calories.test.ts features/workouts/workout-feedback.test.ts features/workouts/workout-name.test.ts features/workouts/workout-pause.test.ts features/workouts/workout-range-analytics.test.ts features/workouts/workout-timing.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -25,8 +25,10 @@
     "expo-document-picker": "~14.0.8",
     "expo-file-system": "~19.0.23",
     "expo-font": "~14.0.11",
+    "expo-haptics": "~15.0.8",
     "expo-linear-gradient": "~15.0.8",
     "expo-linking": "~8.0.12",
+    "expo-notifications": "~0.32.17",
     "expo-router": "~6.0.23",
     "expo-sharing": "~14.0.8",
     "expo-splash-screen": "~31.0.13",

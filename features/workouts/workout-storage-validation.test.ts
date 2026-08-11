@@ -87,6 +87,43 @@ test('rejects an active-session id that does not exist', () => {
   assert.equal(validateWorkoutState(state), false);
 });
 
+test('validates persisted rest timers against their source set', () => {
+  const state = structuredClone(initialWorkoutState);
+  state.workoutSessions.active = {
+    id: 'active',
+    name: 'Workout',
+    startedAt: '2026-08-11T10:00:00.000Z',
+    setIds: ['source-set'],
+    status: 'active',
+    restTimer: {
+      sourceSetId: 'source-set',
+      exerciseId: 'bench-press',
+      startedAt: '2026-08-11T10:05:00.000Z',
+      endsAt: '2026-08-11T10:06:30.000Z',
+    },
+  };
+  state.workoutSets['source-set'] = {
+    id: 'source-set',
+    workoutSessionId: 'active',
+    exerciseId: 'bench-press',
+    setNumber: 1,
+    reps: 5,
+    weight: 40,
+    unit: 'kg',
+    completedAt: '2026-08-11T10:05:00.000Z',
+  };
+  state.activeWorkoutSessionId = 'active';
+
+  assert.equal(validateWorkoutState(state), true);
+
+  state.workoutSessions.active.restTimer!.sourceSetId = 'missing';
+  assert.equal(validateWorkoutState(state), false);
+
+  state.workoutSessions.active.restTimer!.sourceSetId = 'source-set';
+  state.workoutSessions.active.restTimer!.exerciseId = 'squat';
+  assert.equal(validateWorkoutState(state), false);
+});
+
 test('detects recovery data even when every stored snapshot is invalid', () => {
   assert.equal(
     hasStoredRecoveryData([

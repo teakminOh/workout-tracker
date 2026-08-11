@@ -58,6 +58,7 @@ test('pauses synchronously instead of accepting a set after the inactivity deadl
   );
 
   assert.equal(Object.keys(state.workoutSets).length, 0);
+  assert.equal(state.workoutSessions.session.restTimer, undefined);
   assert.equal(
     state.workoutSessions.session.pausePeriods?.[0].pausedAt,
     '2000-01-01T00:10:00.000Z'
@@ -108,6 +109,7 @@ test('allows logging again only after an explicit resume', () => {
   );
 
   assert.equal(Object.keys(state.workoutSets).length, 1);
+  assert.ok(state.workoutSessions.session.restTimer);
   assert.equal(
     state.workoutSessions.session.pausePeriods?.[0].resumedAt,
     resumedAt

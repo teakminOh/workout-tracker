@@ -8,6 +8,32 @@ export const EXERCISE_BEST_SET_CALCULATION_VERSION = 1;
 
 type ExerciseBestSetIndex = Record<string, ExerciseBestSetRecord>;
 
+export type WorkoutSetBestFeedback =
+  | { kind: 'none' }
+  | {
+      kind: 'baseline';
+      estimatedOneRepMaxKg: number;
+    }
+  | {
+      kind: 'tested_1rm_baseline';
+      estimatedOneRepMaxKg: number;
+      testedOneRepMaxKg: number;
+    }
+  | {
+      kind: 'e1rm_pb';
+      estimatedOneRepMaxKg: number;
+      previousEstimatedOneRepMaxKg: number;
+      recordedFirstTestedOneRepMax: boolean;
+    }
+  | {
+      kind: 'tested_1rm_pb';
+      estimatedOneRepMaxKg: number;
+      improvedEstimatedOneRepMax: boolean;
+      previousEstimatedOneRepMaxKg: number;
+      previousTestedOneRepMaxKg: number;
+      testedOneRepMaxKg: number;
+    };
+
 const getCompletedAtTime = (set: WorkoutSet) => {
   const time = new Date(set.completedAt).getTime();
   return Number.isFinite(time) ? time : 0;
@@ -56,6 +82,73 @@ const compareTestedOneRepMaxes = (candidate: WorkoutSet, current: WorkoutSet) =>
 
   const timeDifference = getCompletedAtTime(candidate) - getCompletedAtTime(current);
   return timeDifference !== 0 ? timeDifference : candidate.id.localeCompare(current.id);
+};
+
+/**
+ * Classifies one not-yet-saved candidate against the materialized all-time index.
+ * This must run before `addSet`, because the reducer updates the index synchronously.
+ */
+export const getWorkoutSetBestFeedback = (
+  state: WorkoutState,
+  candidate: WorkoutSet
+): WorkoutSetBestFeedback => {
+  if (!isWorkoutSetEligibleForBest(state, candidate)) {
+    return { kind: 'none' };
+  }
+
+  const estimatedOneRepMaxKg = getEstimatedOneRepMaxKg(candidate);
+  const record = state.exerciseBestSets?.[candidate.exerciseId];
+  const previousBest = record ? state.workoutSets[record.bestSetId] : null;
+
+  if (!previousBest || !isWorkoutSetEligibleForBest(state, previousBest)) {
+    return { kind: 'baseline', estimatedOneRepMaxKg };
+  }
+
+  const previousEstimatedOneRepMaxKg = getEstimatedOneRepMaxKg(previousBest);
+  const improvedEstimatedOneRepMax = estimatedOneRepMaxKg > previousEstimatedOneRepMaxKg;
+  const isTestedOneRepMax = candidate.reps === 1;
+  const testedOneRepMaxKg = isTestedOneRepMax ? getSetEffectiveLoadKg(candidate) : 0;
+  const previousTested = record?.testedOneRepMaxSetId
+    ? state.workoutSets[record.testedOneRepMaxSetId]
+    : null;
+  const eligiblePreviousTested =
+    previousTested && isWorkoutSetEligibleForBest(state, previousTested)
+      ? previousTested
+      : null;
+
+  if (isTestedOneRepMax && eligiblePreviousTested) {
+    const previousTestedOneRepMaxKg = getSetEffectiveLoadKg(eligiblePreviousTested);
+
+    if (testedOneRepMaxKg > previousTestedOneRepMaxKg) {
+      return {
+        kind: 'tested_1rm_pb',
+        estimatedOneRepMaxKg,
+        improvedEstimatedOneRepMax,
+        previousEstimatedOneRepMaxKg,
+        previousTestedOneRepMaxKg,
+        testedOneRepMaxKg,
+      };
+    }
+  }
+
+  if (improvedEstimatedOneRepMax) {
+    return {
+      kind: 'e1rm_pb',
+      estimatedOneRepMaxKg,
+      previousEstimatedOneRepMaxKg,
+      recordedFirstTestedOneRepMax: isTestedOneRepMax && !eligiblePreviousTested,
+    };
+  }
+
+  if (isTestedOneRepMax && !eligiblePreviousTested) {
+    return {
+      kind: 'tested_1rm_baseline',
+      estimatedOneRepMaxKg,
+      testedOneRepMaxKg,
+    };
+  }
+
+  return { kind: 'none' };
 };
 
 const buildExerciseBestSetRecord = (

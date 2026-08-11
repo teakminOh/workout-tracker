@@ -78,6 +78,16 @@ export function ExercisePrescription({ draft, onChange, onPickPress }: ExerciseP
               />
             </View>
           </View>
+
+          <View className="gap-2">
+            <ThemedText type="defaultSemiBold">Rest (seconds)</ThemedText>
+            <AppTextInput
+              keyboardType="numeric"
+              placeholder="90"
+              value={draft.restSeconds}
+              onChangeText={(restSeconds) => onChange({ restSeconds })}
+            />
+          </View>
         </>
       ) : null}
     </>

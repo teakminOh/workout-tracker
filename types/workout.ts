@@ -144,6 +144,16 @@ export type WorkoutPausePeriod = {
   resumedAt?: string;
 };
 
+export type WorkoutRestTimer = {
+  /** Set that started this recovery window. */
+  sourceSetId: string;
+  exerciseId: string;
+  startedAt: string;
+  endsAt: string;
+  /** Prevents foreground completion feedback from replaying after navigation or hydration. */
+  handledAt?: string;
+};
+
 export type WorkoutSession = {
   id: string;
   programId?: string;
@@ -157,6 +167,8 @@ export type WorkoutSession = {
   status: WorkoutSessionStatus;
   /** Start of the current inactivity window; reset by a logged set or resume. */
   lastActivityAt?: string;
+  /** Recovery countdown started by the most recently logged set. */
+  restTimer?: WorkoutRestTimer;
   /** Persisted pause spans; a missing `resumedAt` means the workout is paused. */
   pausePeriods?: WorkoutPausePeriod[];
   /** Final active-calorie snapshot for workouts completed after estimator launch. */
@@ -304,6 +316,14 @@ export type ResumeWorkoutSessionInput = {
   resumedAt: string;
 };
 
+export type ExtendRestTimerInput = {
+  extendedAt: string;
+};
+
+export type MarkRestTimerHandledInput = {
+  handledAt: string;
+};
+
 export type CreateWorkoutProgramExerciseInput = {
   /** References an existing library exercise (goal/unit/mode come from it). */
   exerciseId: string;
@@ -313,6 +333,7 @@ export type CreateWorkoutProgramExerciseInput = {
   targetSecondsMin?: number;
   targetSecondsMax?: number;
   targetWeight?: number;
+  restSeconds: number;
 };
 
 export type CreateWorkoutProgramDayInput = {

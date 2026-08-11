@@ -29,6 +29,41 @@ const everyEntity = (
     ([id, entity]) => isRecord(entity) && validate(id, entity)
   );
 
+const isValidRestTimer = ({
+  exercises,
+  sessionId,
+  sets,
+  value,
+}: {
+  exercises: Record<string, unknown>;
+  sessionId: string;
+  sets: Record<string, unknown>;
+  value: unknown;
+}) => {
+  if (value === undefined) {
+    return true;
+  }
+
+  if (
+    !isRecord(value) ||
+    typeof value.sourceSetId !== 'string' ||
+    typeof value.exerciseId !== 'string'
+  ) {
+    return false;
+  }
+
+  const sourceSet = sets[value.sourceSetId];
+  return Boolean(
+    isRecord(sourceSet) &&
+      sourceSet.workoutSessionId === sessionId &&
+      sourceSet.exerciseId === value.exerciseId &&
+      value.exerciseId in exercises &&
+      typeof value.startedAt === 'string' &&
+      typeof value.endsAt === 'string' &&
+      isOptionalString(value.handledAt)
+  );
+};
+
 export const hasStoredRecoveryData = (
   entries: readonly (readonly [string, string | null])[]
 ) => entries.some(([, raw]) => raw !== null);
@@ -235,6 +270,7 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
         isOptionalString(session.workoutDayTemplateId) &&
         isOptionalString(session.endedAt) &&
         isOptionalString(session.lastActivityAt) &&
+        isValidRestTimer({ exercises, sessionId: id, sets, value: session.restTimer }) &&
         (session.exerciseIds === undefined ||
           (isStringArray(session.exerciseIds) &&
             session.exerciseIds.every((exerciseId) => exerciseId in exercises))) &&

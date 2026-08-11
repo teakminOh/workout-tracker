@@ -10,6 +10,10 @@ import {
   recalculateExerciseBestSets,
 } from '@/features/workouts/workout-best-set';
 import {
+  createWorkoutRestTimer,
+  REST_TIMER_EXTENSION_SECONDS,
+} from '@/features/workouts/workout-rest-timer';
+import {
   getWorkoutAutoPauseTime,
   isWorkoutPaused,
 } from '@/features/workouts/workout-timing';
@@ -35,7 +39,9 @@ import type {
   CreateWorkoutProgramInput,
   DeleteSetInput,
   DeleteWorkoutProgramInput,
+  ExtendRestTimerInput,
   FinishWorkoutSessionInput,
+  MarkRestTimerHandledInput,
   MergeExerciseInput,
   MarkWorkoutHealthConnectSyncedInput,
   PauseWorkoutSessionInput,
@@ -54,6 +60,11 @@ import type {
   UpdateWorkoutProgramInput,
   WorkoutState,
 } from '@/types/workout';
+
+type PreparedAddSetInput = AddSetInput & {
+  completedAt: string;
+  setId: string;
+};
 
 const renumberSessionSets = (state: WorkoutState, session: WorkoutState['workoutSessions'][string]) => {
   const setCounts: Record<string, number> = {};
@@ -98,6 +109,7 @@ const pauseIfWorkoutInactivityExpired = (
 
   session.pausePeriods ??= [];
   session.pausePeriods.push({ pausedAt: new Date(autoPauseTime).toISOString() });
+  delete session.restTimer;
   return true;
 };
 
@@ -664,57 +676,79 @@ export const workoutSlice = createSlice({
         delete state.workoutSets[setId];
       });
       activeSession.setIds = activeSession.setIds.filter((setId) => !removedSetIds.has(setId));
+      if (
+        activeSession.restTimer &&
+        removedSetIds.has(activeSession.restTimer.sourceSetId)
+      ) {
+        delete activeSession.restTimer;
+      }
       renumberSessionSets(state, activeSession);
       if (shouldRecalculateBest) {
         recalculateExerciseBestSets(state, exerciseId);
       }
     },
-    addSet(state, action: PayloadAction<AddSetInput>) {
-      const activeSession = state.activeWorkoutSessionId
-        ? state.workoutSessions[state.activeWorkoutSessionId]
-        : null;
-      const exercise = state.exercises[action.payload.exerciseId];
-      const completedAt = new Date().toISOString();
+    addSet: {
+      prepare(input: AddSetInput) {
+        return {
+          payload: {
+            ...input,
+            completedAt: new Date().toISOString(),
+            setId: createId('set'),
+          },
+        };
+      },
+      reducer(state, action: PayloadAction<PreparedAddSetInput>) {
+        const activeSession = state.activeWorkoutSessionId
+          ? state.workoutSessions[state.activeWorkoutSessionId]
+          : null;
+        const exercise = state.exercises[action.payload.exerciseId];
+        const { completedAt, setId } = action.payload;
 
-      if (
-        !activeSession ||
-        pauseIfWorkoutInactivityExpired(state, activeSession, completedAt) ||
-        !exercise
-      ) {
-        return;
-      }
+        if (
+          !activeSession ||
+          pauseIfWorkoutInactivityExpired(state, activeSession, completedAt) ||
+          !exercise
+        ) {
+          return;
+        }
 
-      const matchingSetCount = activeSession.setIds.filter((setId) => {
-        const set = state.workoutSets[setId];
+        const matchingSetCount = activeSession.setIds.filter((matchingSetId) => {
+          const set = state.workoutSets[matchingSetId];
 
-        return action.payload.programExerciseId
-          ? set?.programExerciseId === action.payload.programExerciseId
-          : set?.exerciseId === action.payload.exerciseId;
-      }).length;
-      const setId = createId('set');
+          return action.payload.programExerciseId
+            ? set?.programExerciseId === action.payload.programExerciseId
+            : set?.exerciseId === action.payload.exerciseId;
+        }).length;
 
-      state.workoutSets[setId] = {
-        id: setId,
-        workoutSessionId: activeSession.id,
-        exerciseId: action.payload.exerciseId,
-        programExerciseId: action.payload.programExerciseId,
-        setNumber: matchingSetCount + 1,
-        weight: action.payload.weight,
-        bodyweightKg: action.payload.bodyweightKg,
-        addedWeight: action.payload.addedWeight,
-        unit: exercise.defaultUnit,
-        powerQuality: action.payload.powerQuality,
-        completedAt,
-        notes: action.payload.notes,
-      };
-      if (action.payload.durationSeconds !== undefined) {
-        state.workoutSets[setId].durationSeconds = action.payload.durationSeconds;
-      } else {
-        state.workoutSets[setId].reps = action.payload.reps;
-      }
-      activeSession.setIds.push(setId);
-      activeSession.lastActivityAt = completedAt;
-      considerWorkoutSetForExerciseBests(state, setId);
+        state.workoutSets[setId] = {
+          id: setId,
+          workoutSessionId: activeSession.id,
+          exerciseId: action.payload.exerciseId,
+          programExerciseId: action.payload.programExerciseId,
+          setNumber: matchingSetCount + 1,
+          weight: action.payload.weight,
+          bodyweightKg: action.payload.bodyweightKg,
+          addedWeight: action.payload.addedWeight,
+          unit: exercise.defaultUnit,
+          powerQuality: action.payload.powerQuality,
+          completedAt,
+          notes: action.payload.notes,
+        };
+        if (action.payload.durationSeconds !== undefined) {
+          state.workoutSets[setId].durationSeconds = action.payload.durationSeconds;
+        } else {
+          state.workoutSets[setId].reps = action.payload.reps;
+        }
+        activeSession.setIds.push(setId);
+        activeSession.lastActivityAt = completedAt;
+        activeSession.restTimer = createWorkoutRestTimer(
+          state.workoutSets[setId],
+          action.payload.programExerciseId
+            ? state.programExercises[action.payload.programExerciseId]?.restSeconds
+            : undefined
+        );
+        considerWorkoutSetForExerciseBests(state, setId);
+      },
     },
     updateSet(state, action: PayloadAction<UpdateSetInput>) {
       const activeSession = state.activeWorkoutSessionId
@@ -776,11 +810,63 @@ export const workoutSlice = createSlice({
 
       delete state.workoutSets[action.payload.setId];
       activeSession.setIds = activeSession.setIds.filter((setId) => setId !== action.payload.setId);
+      if (activeSession.restTimer?.sourceSetId === action.payload.setId) {
+        delete activeSession.restTimer;
+      }
 
       renumberSessionSets(state, activeSession);
       if (wasCachedAsBest) {
         recalculateExerciseBestSets(state, exerciseId);
       }
+    },
+    extendCurrentRestTimer(state, action: PayloadAction<ExtendRestTimerInput>) {
+      const activeSession = state.activeWorkoutSessionId
+        ? state.workoutSessions[state.activeWorkoutSessionId]
+        : null;
+      const timer = activeSession?.restTimer;
+
+      if (!activeSession || !timer || isWorkoutPaused(activeSession)) {
+        return;
+      }
+
+      const extendedAtTime = new Date(action.payload.extendedAt).getTime();
+      const currentEndsAtTime = new Date(timer.endsAt).getTime();
+      if (!Number.isFinite(extendedAtTime) || !Number.isFinite(currentEndsAtTime)) {
+        return;
+      }
+
+      timer.endsAt = new Date(
+        Math.max(extendedAtTime, currentEndsAtTime) + REST_TIMER_EXTENSION_SECONDS * 1000
+      ).toISOString();
+      delete timer.handledAt;
+    },
+    skipCurrentRestTimer(state) {
+      const activeSession = state.activeWorkoutSessionId
+        ? state.workoutSessions[state.activeWorkoutSessionId]
+        : null;
+
+      if (activeSession) {
+        delete activeSession.restTimer;
+      }
+    },
+    markCurrentRestTimerHandled(state, action: PayloadAction<MarkRestTimerHandledInput>) {
+      const activeSession = state.activeWorkoutSessionId
+        ? state.workoutSessions[state.activeWorkoutSessionId]
+        : null;
+      const timer = activeSession?.restTimer;
+      const handledAtTime = new Date(action.payload.handledAt).getTime();
+      const endsAtTime = timer ? new Date(timer.endsAt).getTime() : Number.NaN;
+
+      if (
+        !timer ||
+        !Number.isFinite(handledAtTime) ||
+        !Number.isFinite(endsAtTime) ||
+        handledAtTime < endsAtTime
+      ) {
+        return;
+      }
+
+      timer.handledAt = action.payload.handledAt;
     },
     clearCurrentWorkout(state) {
       const exerciseIdsToRecalculate = new Set<string>();
@@ -797,6 +883,7 @@ export const workoutSlice = createSlice({
               exerciseIdsToRecalculate.add(set.exerciseId);
             }
           });
+          delete activeSession.restTimer;
           activeSession.status = 'discarded';
           activeSession.endedAt = new Date().toISOString();
         } else if (activeSession) {
@@ -829,6 +916,7 @@ export const workoutSlice = createSlice({
 
       activeSession.status = 'completed';
       activeSession.endedAt = action.payload.endedAt;
+      delete activeSession.restTimer;
       if (!activeSession.workoutDayTemplateId && action.payload.inferredName?.trim()) {
         activeSession.name = action.payload.inferredName.trim();
       }
@@ -862,6 +950,7 @@ export const workoutSlice = createSlice({
 
       activeSession.pausePeriods ??= [];
       activeSession.pausePeriods.push({ pausedAt: action.payload.pausedAt });
+      delete activeSession.restTimer;
     },
     resumeCurrentWorkout(state, action: PayloadAction<ResumeWorkoutSessionInput>) {
       const activeSession = state.activeWorkoutSessionId
@@ -994,6 +1083,19 @@ export const workoutSlice = createSlice({
         }
       });
 
+      Object.values(state.workoutSessions).forEach((session) => {
+        if (session.exerciseIds) {
+          session.exerciseIds = session.exerciseIds.filter((id) => id !== exerciseId);
+        }
+
+        if (
+          session.restTimer?.exerciseId === exerciseId ||
+          (session.restTimer && removedSetIds.has(session.restTimer.sourceSetId))
+        ) {
+          delete session.restTimer;
+        }
+      });
+
       if (removedSetIds.size > 0) {
         Object.values(state.workoutSessions).forEach((session) => {
           if (session.setIds.some((setId) => removedSetIds.has(setId))) {
@@ -1064,6 +1166,10 @@ export const workoutSlice = createSlice({
       });
 
       Object.values(state.workoutSessions).forEach((session) => {
+        if (session.restTimer?.exerciseId === sourceExerciseId) {
+          session.restTimer.exerciseId = targetExerciseId;
+        }
+
         if (!session.exerciseIds) {
           return;
         }
@@ -1258,12 +1364,14 @@ export const {
   deleteSet,
   deleteWorkoutProgram,
   dismissExerciseMergeSuggestion,
+  extendCurrentRestTimer,
   excludeExerciseFromAnalytics,
   finishCurrentWorkout,
   hideAllWorkoutsFromHistory,
   hideWorkoutFromHistory,
   hydrateWorkoutState,
   markAchievementsEarned,
+  markCurrentRestTimerHandled,
   markWorkoutHealthConnectSynced,
   mergeExercise,
   removeExerciseFromActiveSession,
@@ -1274,6 +1382,7 @@ export const {
   reorderWorkoutDays,
   resetAnalytics,
   setExerciseHidden,
+  skipCurrentRestTimer,
   restoreExerciseToAnalytics,
   restoreWorkoutState,
   startFreestyleWorkoutSession,

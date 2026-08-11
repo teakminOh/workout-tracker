@@ -5,6 +5,7 @@ import type {
     TrainingGoal,
     WorkoutState,
 } from '@/types/workout';
+import { normalizeRestSeconds } from '@/features/workouts/workout-rest-timer';
 
 export const createId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -58,6 +59,7 @@ export const getProgramExerciseFields = ({
   targetSecondsMax: trackingMode === 'time' ? exerciseInput.targetSecondsMax : undefined,
   trainingGoal,
   targetWeight: exerciseInput.targetWeight,
+  restSeconds: normalizeRestSeconds(exerciseInput.restSeconds),
 });
 
 export const isSameProgramExerciseInput = (
@@ -73,6 +75,8 @@ export const isSameProgramExerciseInput = (
     (programExercise.trackingMode ?? 'reps') === trackingMode &&
     programExercise.targetSets === exerciseInput.targetSets &&
     programExercise.targetWeight === exerciseInput.targetWeight &&
+    normalizeRestSeconds(programExercise.restSeconds) ===
+      normalizeRestSeconds(exerciseInput.restSeconds) &&
     programExercise.targetRepMin ===
       (trackingMode === 'reps' ? exerciseInput.targetRepMin : undefined) &&
     programExercise.targetRepMax ===

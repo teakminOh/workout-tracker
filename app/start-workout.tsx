@@ -25,9 +25,22 @@ import { WorkoutAnalyticsSummary } from '@/components/workout/analytics-summary'
 import { ExercisePicker } from '@/components/workout/exercise-picker';
 import { FocusBreakdown } from '@/components/workout/focus-breakdown';
 import { MuscleGroupBreakdown } from '@/components/workout/muscle-group-breakdown';
+import { SetFeedbackBanner } from '@/components/workout/set-feedback-banner';
 import { Palette } from '@/constants/theme';
 import { calculateWorkoutActiveCalories } from '@/features/workouts/workout-calories';
+import { getWorkoutSetBestFeedback } from '@/features/workouts/workout-best-set';
+import {
+  triggerRecordHaptic,
+  triggerSetConfirmationHaptic,
+} from '@/features/workouts/workout-feedback-haptics';
+import { useWorkoutFeedback } from '@/features/workouts/workout-feedback-provider';
 import { inferQuickWorkoutName } from '@/features/workouts/workout-name';
+import { getRestTimerRemainingSeconds } from '@/features/workouts/workout-rest-timer';
+import {
+  getEditedSetFeedback,
+  getSavedSetFeedback,
+  type SetFeedbackMessage,
+} from '@/features/workouts/workout-set-feedback';
 import {
   getWorkoutActiveDurationSeconds,
   isWorkoutPaused,
@@ -53,13 +66,15 @@ import {
   addSet,
   clearCurrentWorkout,
   deleteSet,
+  extendCurrentRestTimer,
   finishCurrentWorkout,
   removeExerciseFromActiveSession,
   resumeCurrentWorkout,
+  skipCurrentRestTimer,
   updateSet,
   updateProfile,
 } from '@/features/workouts/workout-slice';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { useAppDispatch, useAppSelector, useAppStore } from '@/store/hooks';
 import type {
   Exercise,
   PowerQuality,
@@ -226,6 +241,16 @@ function LiveWorkoutMetrics({
   totalSets,
   totalVolume,
 }: LiveWorkoutMetricsProps) {
+  const dispatch = useAppDispatch();
+  const {
+    exactAlarmAccess,
+    isRequestingExactAlarmAccess,
+    isRequestingPermission,
+    openNotificationSettings,
+    permission,
+    requestExactAlarmAccess,
+    requestRestNotificationPermission,
+  } = useWorkoutFeedback();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -234,11 +259,11 @@ function LiveWorkoutMetrics({
   }, []);
 
   const durationSeconds = getWorkoutActiveDurationSeconds(session, now);
-  const restSeconds = totalSets > 0
-    ? Math.max(
-        0,
-        Math.floor((now - new Date(session.lastActivityAt ?? session.startedAt).getTime()) / 1000)
-      )
+  const restSeconds = session.restTimer
+    ? getRestTimerRemainingSeconds(session.restTimer, now)
+    : null;
+  const restExerciseName = session.restTimer
+    ? exercises[session.restTimer.exerciseId]?.name ?? 'Exercise'
     : null;
   const sessionProgress = plannedTotalSets > 0 ? totalSets / plannedTotalSets : 0;
   const activeCalories = calculateWorkoutActiveCalories({
@@ -256,7 +281,11 @@ function LiveWorkoutMetrics({
         { label: 'Sets', value: totalSets },
         { label: 'Volume', value: totalVolume },
         { label: 'Time', value: formatDuration(durationSeconds) },
-        { label: 'Rest', value: restSeconds !== null ? formatDuration(restSeconds) : '—' },
+        {
+          label: 'Rest',
+          value:
+            restSeconds === null ? '—' : restSeconds > 0 ? formatDuration(restSeconds) : 'Ready',
+        },
         {
           label: 'Est. calories',
           value: activeCalories !== null ? `~${activeCalories} kcal` : '—',
@@ -275,6 +304,91 @@ function LiveWorkoutMetrics({
           <ThemedText className="text-[13px] opacity-60">
             Add your bodyweight in Profile to estimate calories.
           </ThemedText>
+        ) : null}
+        {session.restTimer ? (
+          <View className="gap-2 rounded-10 bg-raised p-3" style={cardStyle}>
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
+              <View className="min-w-0 flex-1">
+                <ThemedText type="defaultSemiBold">
+                  {restSeconds !== null && restSeconds > 0
+                    ? 'Resting'
+                    : 'Ready for the next set'}
+                </ThemedText>
+                <ThemedText className="text-[13px] opacity-60" numberOfLines={2}>
+                  {restExerciseName}
+                </ThemedText>
+              </View>
+              <View className="flex-row items-center gap-3">
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Add 30 seconds to rest timer"
+                  hitSlop={8}
+                  onPress={() =>
+                    dispatch(
+                      extendCurrentRestTimer({ extendedAt: new Date().toISOString() })
+                    )
+                  }>
+                  <ThemedText type="defaultSemiBold" style={{ color: Palette.accent }}>
+                    +30 sec
+                  </ThemedText>
+                </PressableScale>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Skip rest timer"
+                  hitSlop={8}
+                  onPress={() => dispatch(skipCurrentRestTimer())}>
+                  <ThemedText type="defaultSemiBold" style={{ color: Palette.muted }}>
+                    Skip
+                  </ThemedText>
+                </PressableScale>
+              </View>
+            </View>
+            {permission === 'undetermined' ? (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="Enable background rest timer alerts"
+                disabled={isRequestingPermission}
+                className="max-w-full flex-row items-center gap-2 self-start"
+                onPress={() => void requestRestNotificationPermission()}>
+                <Icon name="bell" size={15} color={Palette.accent} />
+                <ThemedText className="shrink text-[13px]" style={{ color: Palette.accent }}>
+                  {isRequestingPermission ? 'Enabling alerts…' : 'Enable background alerts'}
+                </ThemedText>
+              </PressableScale>
+            ) : permission === 'denied' ? (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="Open notification settings"
+                className="max-w-full flex-row items-center gap-2 self-start"
+                onPress={() => void openNotificationSettings()}>
+                <Icon name="bell-off" size={15} color={Palette.muted} />
+                <ThemedText className="shrink text-[13px] opacity-60">
+                  Background alerts are off · Open settings
+                </ThemedText>
+              </PressableScale>
+            ) : permission === 'granted' && exactAlarmAccess === 'denied' ? (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="Allow precise rest timer alerts"
+                disabled={isRequestingExactAlarmAccess}
+                className="max-w-full flex-row items-center gap-2 self-start"
+                onPress={() => void requestExactAlarmAccess()}>
+                <Icon name="clock" size={15} color={Palette.accent} />
+                <ThemedText className="shrink text-[13px]" style={{ color: Palette.accent }}>
+                  {isRequestingExactAlarmAccess
+                    ? 'Opening Android settings…'
+                    : 'Android may delay this alert · Allow precise timers'}
+                </ThemedText>
+              </PressableScale>
+            ) : permission === 'granted' && exactAlarmAccess === 'unavailable' ? (
+              <View className="max-w-full flex-row items-center gap-2 self-start">
+                <Icon name="clock" size={15} color={Palette.muted} />
+                <ThemedText className="shrink text-[13px] opacity-60">
+                  Android may delay background alerts on this device.
+                </ThemedText>
+              </View>
+            ) : null}
+          </View>
         ) : null}
       </View>
     </WorkoutAnalyticsSummary>
@@ -302,6 +416,7 @@ const getAdjustedNumberInput = ({
 export default function StartWorkoutScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const appStore = useAppStore();
   const showDialog = useAppDialog();
   const activeProgram = useAppSelector(selectActiveProgram);
   const activeSession = useAppSelector(selectActiveWorkoutSession);
@@ -322,11 +437,27 @@ export default function StartWorkoutScreen() {
   const [selectedProgramExerciseId, setSelectedProgramExerciseId] = useState<string | null>(null);
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
   const [completedSummary, setCompletedSummary] = useState<CompletedWorkoutSummary | null>(null);
+  const [setFeedback, setSetFeedback] = useState<SetFeedbackMessage | null>(null);
   const [reps, setReps] = useState('');
   const [weight, setWeight] = useState('');
   const [addedWeight, setAddedWeight] = useState('0');
   const [powerQuality, setPowerQuality] = useState<PowerQuality | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
+
+  useEffect(() => {
+    if (!setFeedback) {
+      return;
+    }
+
+    const feedbackId = setFeedback.id;
+    const timeout = setTimeout(
+      () =>
+        setSetFeedback((current) => (current?.id === feedbackId ? null : current)),
+      setFeedback.tone === 'record' ? 4000 : 2000
+    );
+
+    return () => clearTimeout(timeout);
+  }, [setFeedback]);
 
   const isFreestyle = activeSession ? !activeSession.workoutDayTemplateId : false;
 
@@ -700,25 +831,59 @@ export default function StartWorkoutScreen() {
     const submittedWeight = isAdaptiveBodyweightSet
       ? parsedWeight + parsedAddedWeight
       : parsedWeight;
+    const submittedBodyweightKg = isBodyweightSet ? parsedWeight : undefined;
+    const submittedAddedWeight = isBodyweightSet
+      ? isAdaptiveBodyweightSet
+        ? parsedAddedWeight
+        : 0
+      : undefined;
     const bodyweightFields = isBodyweightSet
       ? {
-          bodyweightKg: parsedWeight,
-          addedWeight: isAdaptiveBodyweightSet ? parsedAddedWeight : 0,
+          bodyweightKg: submittedBodyweightKg,
+          addedWeight: submittedAddedWeight,
         }
       : {};
 
     if (editingSet) {
-      dispatch(
-        updateSet({
-          setId: editingSet.id,
-          ...(isTimeBasedExercise
-            ? { durationSeconds: Math.round(parsedWorkAmount) }
-            : { reps: Math.round(parsedWorkAmount) }),
-          weight: submittedWeight,
-          ...bodyweightFields,
-          powerQuality: shouldShowPowerQualityPicker ? powerQuality ?? undefined : undefined,
-        })
+      const roundedWorkAmount = Math.round(parsedWorkAmount);
+      const updateAction = updateSet({
+        setId: editingSet.id,
+        ...(isTimeBasedExercise
+          ? { durationSeconds: roundedWorkAmount }
+          : { reps: roundedWorkAmount }),
+        weight: submittedWeight,
+        ...bodyweightFields,
+        powerQuality: shouldShowPowerQualityPicker ? powerQuality ?? undefined : undefined,
+      });
+
+      dispatch(updateAction);
+      const nextWorkoutState = appStore.getState().workout;
+      const updatedSet = nextWorkoutState.workoutSets[editingSet.id];
+      const nextActiveSession = nextWorkoutState.activeWorkoutSessionId
+        ? nextWorkoutState.workoutSessions[nextWorkoutState.activeWorkoutSessionId]
+        : null;
+      const didSave = Boolean(
+        updatedSet &&
+          nextActiveSession &&
+          !isWorkoutPaused(nextActiveSession) &&
+          updatedSet.weight === submittedWeight &&
+          updatedSet.bodyweightKg === submittedBodyweightKg &&
+          updatedSet.addedWeight === submittedAddedWeight &&
+          (isTimeBasedExercise
+            ? updatedSet.durationSeconds === roundedWorkAmount
+            : updatedSet.reps === roundedWorkAmount)
       );
+
+      if (!didSave) {
+        return;
+      }
+
+      const feedback = getEditedSetFeedback(
+        updatedSet,
+        selectedExercise?.name ?? 'Exercise'
+      );
+      setSetFeedback(feedback);
+      triggerSetConfirmationHaptic();
       setEditingSetId(null);
       if (selectedProgramExerciseId) {
         setDraftSetValues(
@@ -742,21 +907,61 @@ export default function StartWorkoutScreen() {
 
     const currentProgramExerciseId = selectedPlannedExercise.programExercise.id;
     const nextLoggedSetCount = selectedLoggedSetCount + 1;
+    const beforeWorkoutState = appStore.getState().workout;
+    const currentSessionId = beforeWorkoutState.activeWorkoutSessionId;
+    const currentSession = currentSessionId
+      ? beforeWorkoutState.workoutSessions[currentSessionId]
+      : null;
+    const exercise =
+      beforeWorkoutState.exercises[selectedPlannedExercise.programExercise.exerciseId];
 
-    dispatch(
-      addSet({
-        exerciseId: selectedPlannedExercise.programExercise.exerciseId,
-        programExerciseId: selectedPlannedExercise.isFreestyle
-          ? undefined
-          : currentProgramExerciseId,
-        ...(isTimeBasedExercise
-          ? { durationSeconds: Math.round(parsedWorkAmount) }
-          : { reps: Math.round(parsedWorkAmount) }),
-        weight: submittedWeight,
-        ...bodyweightFields,
-        powerQuality: shouldShowPowerQualityPicker ? powerQuality ?? undefined : undefined,
-      })
-    );
+    if (!currentSession || !exercise) {
+      return;
+    }
+
+    const addSetAction = addSet({
+      exerciseId: selectedPlannedExercise.programExercise.exerciseId,
+      programExerciseId: selectedPlannedExercise.isFreestyle
+        ? undefined
+        : currentProgramExerciseId,
+      ...(isTimeBasedExercise
+        ? { durationSeconds: Math.round(parsedWorkAmount) }
+        : { reps: Math.round(parsedWorkAmount) }),
+      weight: submittedWeight,
+      ...bodyweightFields,
+      powerQuality: shouldShowPowerQualityPicker ? powerQuality ?? undefined : undefined,
+    });
+    const candidateSet: WorkoutSet = {
+      id: addSetAction.payload.setId,
+      workoutSessionId: currentSession.id,
+      exerciseId: addSetAction.payload.exerciseId,
+      programExerciseId: addSetAction.payload.programExerciseId,
+      setNumber: nextLoggedSetCount,
+      reps: addSetAction.payload.reps,
+      durationSeconds: addSetAction.payload.durationSeconds,
+      weight: addSetAction.payload.weight,
+      bodyweightKg: addSetAction.payload.bodyweightKg,
+      addedWeight: addSetAction.payload.addedWeight,
+      unit: exercise.defaultUnit,
+      powerQuality: addSetAction.payload.powerQuality,
+      completedAt: addSetAction.payload.completedAt,
+      notes: addSetAction.payload.notes,
+    };
+    const bestFeedback = getWorkoutSetBestFeedback(beforeWorkoutState, candidateSet);
+
+    dispatch(addSetAction);
+    const savedSet = appStore.getState().workout.workoutSets[candidateSet.id];
+    if (!savedSet) {
+      return;
+    }
+
+    const feedback = getSavedSetFeedback(savedSet, exercise.name, bestFeedback);
+    setSetFeedback(feedback);
+    if (feedback.tone === 'record') {
+      triggerRecordHaptic();
+    } else {
+      triggerSetConfirmationHaptic();
+    }
 
     // Flow shortcut: once an exercise hits its target sets, jump to the next
     // unfinished exercise with its suggested values prefilled. Freestyle exercises
@@ -1107,6 +1312,9 @@ export default function StartWorkoutScreen() {
     <ThemedView className="flex-1">
       <Stack.Screen options={{ title: activeSession.name }} />
       <BottomSafeAreaView>
+        {setFeedback ? (
+          <SetFeedbackBanner key={setFeedback.id} feedback={setFeedback} />
+        ) : null}
         <KeyboardAvoidingView
           className="flex-1"
           behavior={Platform.select({ ios: 'padding', default: undefined })}>

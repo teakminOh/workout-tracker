@@ -8,6 +8,7 @@ import type {
     TrainingGoal,
     WeightUnit,
 } from '@/types/workout';
+import { DEFAULT_REST_SECONDS } from '@/features/workouts/workout-rest-timer';
 import { parseWorkoutNumberInput } from '@/utils/workout-formatters';
 
 export type WorkoutProgramExerciseDraft = {
@@ -22,6 +23,7 @@ export type WorkoutProgramExerciseDraft = {
   targetMin: string;
   targetMax: string;
   targetWeight: string;
+  restSeconds: string;
 };
 
 export type WorkoutProgramDayDraft = {
@@ -67,6 +69,7 @@ export const createWorkoutProgramDraftExercise = (): WorkoutProgramExerciseDraft
   targetMin: '3',
   targetMax: '5',
   targetWeight: '',
+  restSeconds: DEFAULT_REST_SECONDS.toString(),
 });
 
 /** Apply a picked library exercise to a draft: copy its context + seed target defaults. */
@@ -136,6 +139,7 @@ export const getWorkoutProgramExerciseDraft = ({
       ? (programExercise.targetSecondsMax ?? 60).toString()
       : (programExercise.targetRepMax ?? programExercise.targetRepMin ?? 1).toString(),
   targetWeight: programExercise.targetWeight?.toString() ?? '',
+  restSeconds: (programExercise.restSeconds ?? DEFAULT_REST_SECONDS).toString(),
 });
 
 export const parseWorkoutProgramExerciseDraft = (
@@ -145,6 +149,7 @@ export const parseWorkoutProgramExerciseDraft = (
   const targetMin = parsePositiveNumber(draft.targetMin);
   const targetMax = parsePositiveNumber(draft.targetMax);
   const targetWeight = parseNonNegativeNumber(draft.targetWeight);
+  const restSeconds = parsePositiveNumber(draft.restSeconds);
 
   if (
     !draft.exerciseId ||
@@ -152,6 +157,7 @@ export const parseWorkoutProgramExerciseDraft = (
     targetMin === null ||
     targetMax === null ||
     targetWeight === null ||
+    restSeconds === null ||
     targetMax < targetMin
   ) {
     return null;
@@ -161,6 +167,7 @@ export const parseWorkoutProgramExerciseDraft = (
     exerciseId: draft.exerciseId,
     targetSets: Math.round(targetSets),
     targetWeight,
+    restSeconds: Math.round(restSeconds),
     ...(draft.trackingMode === 'time'
       ? {
           targetSecondsMin: Math.round(targetMin),
