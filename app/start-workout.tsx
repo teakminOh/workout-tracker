@@ -1241,13 +1241,36 @@ export default function StartWorkoutScreen() {
                   {logCardCaption}
                 </ThemedText>
               </View>
-              {isEditingSet ? (
-                <IconButton
-                  name="x"
-                  accessibilityLabel="Cancel edit"
-                  onPress={handleCancelEdit}
-                />
-              ) : null}
+              <View className="flex-row items-center gap-1">
+                {!isEditingSet && selectedExercise ? (
+                  <PressableScale
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${selectedExercise.name} history`}
+                    hitSlop={8}
+                    className="flex-row items-center gap-1.5 px-2 py-2"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/exercise/[exerciseId]',
+                        params: { exerciseId: selectedExercise.id },
+                      } as Href)
+                    }>
+                    <Icon name="bar-chart-2" size={15} color={Palette.accent} />
+                    <ThemedText
+                      type="defaultSemiBold"
+                      className="text-[13px]"
+                      style={{ color: Palette.accent }}>
+                      History
+                    </ThemedText>
+                  </PressableScale>
+                ) : null}
+                {isEditingSet ? (
+                  <IconButton
+                    name="x"
+                    accessibilityLabel="Cancel edit"
+                    onPress={handleCancelEdit}
+                  />
+                ) : null}
+              </View>
             </View>
 
             {!isEditingSet && selectedLastExerciseReference ? (

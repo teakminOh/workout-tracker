@@ -95,6 +95,10 @@ export default function RootLayout() {
                     />
                     <Stack.Screen name="start-workout" options={{ title: 'Workout' }} />
                     <Stack.Screen name="create-exercise" options={{ title: 'Exercise' }} />
+                    <Stack.Screen
+                      name="exercise/[exerciseId]"
+                      options={{ title: 'Exercise History' }}
+                    />
                     <Stack.Screen name="merge-exercises" options={{ title: 'Merge Exercises' }} />
                     <Stack.Screen
                       name="health-connect-rationale"

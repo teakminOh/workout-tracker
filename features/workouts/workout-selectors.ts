@@ -30,6 +30,7 @@ import {
 } from '@/features/workouts/strength-standards';
 import { ACHIEVEMENTS, type AchievementStats } from '@/features/workouts/achievements';
 import { EXERCISE_CATALOG_VERSION } from '@/features/workouts/exercise-catalog';
+import { buildExerciseProgress } from '@/features/workouts/exercise-progress';
 import {
   getExerciseMergeSuggestions,
   type ExerciseMergeSuggestion,
@@ -1801,6 +1802,11 @@ export const selectExerciseLibrary = createSelector(
 
 export const selectExerciseById = (state: RootState, exerciseId: string) =>
   state.workout.exercises[exerciseId] ?? null;
+
+export const selectExerciseProgressById = createSelector(
+  [selectWorkoutState, selectExerciseIdParam],
+  buildExerciseProgress
+);
 
 export const selectHiddenBuiltInExercises = createSelector([selectExercises], (exercises) =>
   Object.values(exercises)

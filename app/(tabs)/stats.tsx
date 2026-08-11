@@ -2,7 +2,6 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
-import { LineChart } from 'react-native-gifted-charts';
 
 import { ActivityStatsSection } from '@/components/activity/activity-stats-section';
 import { ThemedText } from '@/components/themed-text';
@@ -15,6 +14,7 @@ import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { AchievementBadge } from '@/components/workout/achievement-badge';
 import { WorkoutAnalyticsSummary } from '@/components/workout/analytics-summary';
+import { ExerciseTrendChart } from '@/components/workout/exercise-trend-chart';
 import { FocusBreakdown } from '@/components/workout/focus-breakdown';
 import { MuscleGroupBreakdown } from '@/components/workout/muscle-group-breakdown';
 import { WorkoutFrequencyChart } from '@/components/workout/workout-frequency-chart';
@@ -294,57 +294,6 @@ function WorkoutRangeOverview({
   );
 }
 
-function TrendChart({
-  title,
-  points,
-  selector,
-  width,
-  suffix,
-}: {
-  title: string;
-  points: ExerciseTrendPoint[];
-  selector: (point: ExerciseTrendPoint) => number;
-  width: number;
-  suffix?: string;
-}) {
-  const data = points.map((point) => ({ value: selector(point), label: point.dateLabel }));
-  const labelEvery = Math.ceil(points.length / 4);
-  const thinnedData = data.map((item, index) => ({
-    ...item,
-    label: index % labelEvery === 0 ? item.label : '',
-  }));
-
-  const yAxisLabelWidth = 44;
-
-  return (
-    <View className="gap-3 overflow-hidden">
-      <ThemedText type="label">{title}</ThemedText>
-      <LineChart
-        data={thinnedData}
-        width={width - yAxisLabelWidth}
-        yAxisLabelWidth={yAxisLabelWidth}
-        adjustToWidth
-        initialSpacing={10}
-        endSpacing={10}
-        thickness={2}
-        curved
-        color={Palette.accent}
-        dataPointsColor={Palette.accent}
-        textColor={Palette.muted}
-        hideRules={false}
-        rulesColor={Palette.line}
-        rulesType="solid"
-        yAxisColor={Palette.line}
-        xAxisColor={Palette.line}
-        yAxisTextStyle={{ color: Palette.muted, fontSize: 10 }}
-        xAxisLabelTextStyle={{ color: Palette.muted, fontSize: 9 }}
-        yAxisLabelSuffix={suffix}
-        noOfSections={3}
-      />
-    </View>
-  );
-}
-
 export default function StatsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ range?: string | string[] }>();
@@ -512,10 +461,12 @@ export default function StatsScreen() {
 
             <View style={cardStyle} className="gap-6 rounded-10 bg-surface p-5">
               {trend.length >= 2 && trendConfig ? (
-                <TrendChart
+                <ExerciseTrendChart
                   title={trendConfig.title}
-                  points={trend}
-                  selector={trendConfig.select}
+                  points={trend.map((point) => ({
+                    dateLabel: point.dateLabel,
+                    value: trendConfig.select(point),
+                  }))}
                   width={chartWidth}
                 />
               ) : (

@@ -57,10 +57,12 @@ export default function ExercisesScreen() {
                 style={cardStyle}
                 className="flex-row items-center gap-3 rounded-10 bg-surface p-4">
                 <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${exercise.name} history`}
                   className="flex-1 gap-1"
                   onPress={() =>
                     router.push({
-                      pathname: '/create-exercise',
+                      pathname: '/exercise/[exerciseId]',
                       params: { exerciseId: exercise.id },
                     } as Href)
                   }>
