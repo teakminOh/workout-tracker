@@ -17,6 +17,7 @@ import {
   selectSessionDetailById,
 } from '@/features/workouts/workout-selectors';
 import {
+  deleteCompletedWorkout,
   excludeExerciseFromAnalytics,
   repeatWorkoutSession,
   restoreExerciseToAnalytics,
@@ -88,6 +89,20 @@ export default function SessionDetailScreen() {
     dispatch(restoreExerciseToAnalytics({ sessionId: session.id, exerciseId }));
   };
 
+  const handleDelete = () => {
+    showDialog({
+      title: 'Delete workout permanently?',
+      message: `“${session.name}” and all of its sets will be removed from history, analytics, PRs, and Health Connect. Earned badges remain.`,
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => {
+          dispatch(deleteCompletedWorkout({ sessionId: session.id }));
+          router.replace('/history' as Href);
+        } },
+      ],
+    });
+  };
+
   return (
     <ThemedView className="flex-1">
       <Stack.Screen options={{ title: session.name }} />
@@ -103,6 +118,13 @@ export default function SessionDetailScreen() {
             {session.isFreestyle ? ' · Freestyle' : ''}
           </ThemedText>
         </View>
+
+        {session.notes ? (
+          <View style={cardStyle} className="gap-1 rounded-10 bg-surface p-5">
+            <ThemedText type="label">Notes</ThemedText>
+            <ThemedText className="opacity-70">{session.notes}</ThemedText>
+          </View>
+        ) : null}
 
         <WorkoutAnalyticsSummary
           metrics={[
@@ -171,7 +193,11 @@ export default function SessionDetailScreen() {
           )}
         </View>
 
-          <AppButton title="Repeat Workout" icon="repeat" onPress={handleRepeat} />
+          <View className="gap-3">
+            <AppButton title="Edit Workout" icon="edit-2" variant="secondary" onPress={() => router.push(`/session/${session.id}/edit` as unknown as Href)} />
+            <AppButton title="Repeat Workout" icon="repeat" onPress={handleRepeat} />
+            <AppButton title="Delete Workout" icon="trash-2" variant="danger" onPress={handleDelete} />
+          </View>
         </ScrollView>
       </BottomSafeAreaView>
     </ThemedView>

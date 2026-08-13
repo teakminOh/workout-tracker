@@ -85,6 +85,7 @@ test('syncs only unsynced workouts completed after sharing was enabled', () => {
     session({ id: 'before', endedAt: '2026-07-27T11:00:00.000Z' }),
     session({ id: 'eligible' }),
     session({ id: 'synced', healthConnectSyncVersion: 1 }),
+    session({ id: 'edited-before', endedAt: '2026-07-27T11:00:00.000Z', contentRevision: 2, healthConnectSyncVersion: 1 }),
     session({ id: 'active', status: 'active', endedAt: undefined }),
   ];
 
@@ -93,7 +94,7 @@ test('syncs only unsynced workouts completed after sharing was enabled', () => {
       sessions,
       '2026-07-28T09:00:00.000Z'
     ).map(({ id }) => id),
-    ['eligible']
+    ['eligible', 'edited-before']
   );
   assert.deepEqual(getWorkoutsEligibleForHealthConnectSync(sessions), []);
 });

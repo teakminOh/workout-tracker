@@ -52,9 +52,9 @@ export function getWorkoutsEligibleForHealthConnectSync(
     const endedTime = session.endedAt ? new Date(session.endedAt).getTime() : NaN;
     return (
       session.status === 'completed' &&
-      session.healthConnectSyncVersion !== 1 &&
+      session.healthConnectSyncVersion !== (session.contentRevision ?? 1) &&
       Number.isFinite(endedTime) &&
-      endedTime >= enabledTime
+      (session.healthConnectSyncVersion !== undefined || endedTime >= enabledTime)
     );
   });
 }

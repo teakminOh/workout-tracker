@@ -159,6 +159,7 @@ export type WorkoutSession = {
   programId?: string;
   workoutDayTemplateId?: string;
   name: string;
+  notes?: string;
   startedAt: string;
   endedAt?: string;
   setIds: string[];
@@ -175,8 +176,10 @@ export type WorkoutSession = {
   activeCalories?: number;
   calorieSource?: 'workout_estimate';
   calorieCalculationVersion?: 1;
-  /** Version successfully written to Health Connect with stable client record IDs. */
-  healthConnectSyncVersion?: 1;
+  /** Local content revision; increments whenever a completed workout is corrected. */
+  contentRevision?: number;
+  /** Content revision successfully written to Health Connect with stable client record IDs. */
+  healthConnectSyncVersion?: number;
   healthConnectSyncedAt?: string;
   /** Hidden from the History list while still counting in analytics. */
   hiddenFromHistory?: boolean;
@@ -246,13 +249,48 @@ export type WorkoutState = {
   quickWorkoutNamingVersion?: number;
   /** Custom/built-in pairs the user explicitly chose to keep separate. */
   dismissedExerciseMergePairs?: string[];
+  /** Deleted app-owned sessions that still need removing from Health Connect. */
+  pendingHealthConnectWorkoutDeletions?: Record<string, string>;
 };
+
+export type CompletedWorkoutSetInput = {
+  id?: string;
+  exerciseId: string;
+  programExerciseId?: string;
+  reps?: number;
+  durationSeconds?: number;
+  weight: number;
+  bodyweightKg?: number;
+  addedWeight?: number;
+  unit: WeightUnit;
+  powerQuality?: PowerQuality;
+  completedAt: string;
+  notes?: string;
+  excludedFromAnalytics?: boolean;
+  excludedAt?: string;
+};
+
+export type ReplaceCompletedWorkoutInput = {
+  sessionId: string;
+  name: string;
+  notes?: string;
+  startedAt: string;
+  endedAt: string;
+  activeCalories?: number;
+  pausePeriods?: WorkoutPausePeriod[];
+  sets: CompletedWorkoutSetInput[];
+};
+
+export type DeleteCompletedWorkoutInput = { sessionId: string };
+
+export type MarkHealthConnectDeletionCompleteInput = { sessionId: string };
 
 export type UpdateProfileInput = UserProfile;
 
 export type MarkWorkoutHealthConnectSyncedInput = {
   sessionId: string;
   syncedAt: string;
+  revision: number;
 };
 
 export type CreateExerciseInput = {

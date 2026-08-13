@@ -262,6 +262,7 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
       Boolean(
         session.id === id &&
         typeof session.name === 'string' &&
+        isOptionalString(session.notes) &&
         typeof session.startedAt === 'string' &&
         Array.isArray(session.setIds) &&
         session.setIds.every((setId) => typeof setId === 'string' && setId in sets) &&
@@ -287,9 +288,10 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
           session.calorieSource === 'workout_estimate') &&
         (session.calorieCalculationVersion === undefined ||
           session.calorieCalculationVersion === 1) &&
+        isOptionalFiniteNumber(session.contentRevision) &&
         ((session.healthConnectSyncVersion === undefined &&
           session.healthConnectSyncedAt === undefined) ||
-          (session.healthConnectSyncVersion === 1 &&
+          (isFiniteNumber(session.healthConnectSyncVersion) &&
             typeof session.healthConnectSyncedAt === 'string')) &&
         isOptionalBoolean(session.hiddenFromHistory) &&
         isOptionalString(session.hiddenAt)
@@ -340,6 +342,11 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
     isOptionalFiniteNumber(value.quickWorkoutNamingVersion) &&
     isOptionalFiniteNumber(value.exerciseBestSetCalculationVersion) &&
     (value.dismissedExerciseMergePairs === undefined ||
-      isStringArray(value.dismissedExerciseMergePairs))
+      isStringArray(value.dismissedExerciseMergePairs)) &&
+    (value.pendingHealthConnectWorkoutDeletions === undefined ||
+      (isRecord(value.pendingHealthConnectWorkoutDeletions) &&
+        Object.values(value.pendingHealthConnectWorkoutDeletions).every(
+          (deletedAt) => typeof deletedAt === 'string'
+        )))
   );
 }

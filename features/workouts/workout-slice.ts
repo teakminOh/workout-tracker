@@ -36,17 +36,20 @@ import type {
   CreateWorkoutProgramExerciseInput,
   DismissExerciseMergeSuggestionInput,
   DeleteExerciseInput,
+  DeleteCompletedWorkoutInput,
   CreateWorkoutProgramInput,
   DeleteSetInput,
   DeleteWorkoutProgramInput,
   ExtendRestTimerInput,
   FinishWorkoutSessionInput,
   MarkRestTimerHandledInput,
+  MarkHealthConnectDeletionCompleteInput,
   MergeExerciseInput,
   MarkWorkoutHealthConnectSyncedInput,
   PauseWorkoutSessionInput,
   RemoveExerciseFromSessionInput,
   RepeatWorkoutSessionInput,
+  ReplaceCompletedWorkoutInput,
   ResumeWorkoutSessionInput,
   ReorderProgramExercisesInput,
   ReorderWorkoutDaysInput,
@@ -915,6 +918,7 @@ export const workoutSlice = createSlice({
       }
 
       activeSession.status = 'completed';
+      activeSession.contentRevision = 1;
       activeSession.endedAt = action.payload.endedAt;
       delete activeSession.restTimer;
       if (!activeSession.workoutDayTemplateId && action.payload.inferredName?.trim()) {
@@ -1224,6 +1228,123 @@ export const workoutSlice = createSlice({
       state.activeWorkoutSessionId = null;
       clearExerciseBestSets(state);
     },
+    replaceCompletedWorkout(state, action: PayloadAction<ReplaceCompletedWorkoutInput>) {
+      const input = action.payload;
+      const session = state.workoutSessions[input.sessionId];
+      const startTime = new Date(input.startedAt).getTime();
+      const endTime = new Date(input.endedAt).getTime();
+      if (
+        !session ||
+        session.status !== 'completed' ||
+        !input.name.trim() ||
+        !Number.isFinite(startTime) ||
+        !Number.isFinite(endTime) ||
+        endTime <= startTime ||
+        input.sets.length === 0 ||
+        input.sets.some((set) => {
+          const completedAt = new Date(set.completedAt).getTime();
+          const hasValidWork =
+            (set.reps !== undefined && Number.isFinite(set.reps) && set.reps > 0) ||
+            (set.durationSeconds !== undefined && Number.isFinite(set.durationSeconds) && set.durationSeconds > 0);
+          return (
+            !state.exercises[set.exerciseId] ||
+            !hasValidWork ||
+            !Number.isFinite(set.weight) ||
+            set.weight < 0 ||
+            !Number.isFinite(completedAt) ||
+            completedAt < startTime ||
+            completedAt > endTime
+          );
+        })
+      ) {
+        return;
+      }
+
+      const oldSetIds = new Set(session.setIds);
+      const affectedExerciseIds = new Set<string>();
+      session.setIds.forEach((setId) => {
+        const set = state.workoutSets[setId];
+        if (set) affectedExerciseIds.add(set.exerciseId);
+      });
+
+      const usedIds = new Set<string>();
+      const nextIds = input.sets.map((setInput) => {
+        const canReuse =
+          setInput.id && oldSetIds.has(setInput.id) && !usedIds.has(setInput.id);
+        const id = canReuse ? setInput.id as string : createId('set');
+        usedIds.add(id);
+        affectedExerciseIds.add(setInput.exerciseId);
+        state.workoutSets[id] = {
+          id,
+          workoutSessionId: session.id,
+          exerciseId: setInput.exerciseId,
+          programExerciseId: setInput.programExerciseId,
+          setNumber: 0,
+          reps: setInput.durationSeconds === undefined ? setInput.reps : undefined,
+          durationSeconds: setInput.durationSeconds,
+          weight: setInput.weight,
+          bodyweightKg: setInput.bodyweightKg,
+          addedWeight: setInput.addedWeight,
+          unit: setInput.unit,
+          powerQuality: setInput.powerQuality,
+          completedAt: setInput.completedAt,
+          notes: setInput.notes?.trim() || undefined,
+          excludedFromAnalytics: setInput.excludedFromAnalytics,
+          excludedAt: setInput.excludedAt,
+        };
+        return id;
+      });
+      oldSetIds.forEach((id) => {
+        if (!usedIds.has(id)) delete state.workoutSets[id];
+      });
+
+      session.name = input.name.trim();
+      session.notes = input.notes?.trim() || undefined;
+      session.startedAt = input.startedAt;
+      session.endedAt = input.endedAt;
+      session.setIds = nextIds;
+      session.exerciseIds = [...new Set(input.sets.map((set) => set.exerciseId))];
+      session.pausePeriods = input.pausePeriods;
+      if (input.activeCalories !== undefined && Number.isFinite(input.activeCalories)) {
+        session.activeCalories = Math.max(0, Math.round(input.activeCalories));
+        session.calorieSource = 'workout_estimate';
+        session.calorieCalculationVersion = 1;
+      } else {
+        delete session.activeCalories;
+        delete session.calorieSource;
+        delete session.calorieCalculationVersion;
+      }
+      session.contentRevision = (session.contentRevision ?? 1) + 1;
+      renumberSessionSets(state, session);
+      affectedExerciseIds.forEach((exerciseId) => recalculateExerciseBestSets(state, exerciseId));
+    },
+    deleteCompletedWorkout(state, action: PayloadAction<DeleteCompletedWorkoutInput>) {
+      const session = state.workoutSessions[action.payload.sessionId];
+      if (!session || session.status !== 'completed') return;
+      const affectedExerciseIds = new Set<string>();
+      session.setIds.forEach((setId) => {
+        const set = state.workoutSets[setId];
+        if (set) affectedExerciseIds.add(set.exerciseId);
+        delete state.workoutSets[setId];
+      });
+      if (
+        session.healthConnectSyncVersion !== undefined ||
+        state.profile?.healthConnectWorkoutSyncEnabledAt
+      ) {
+        state.pendingHealthConnectWorkoutDeletions ??= {};
+        state.pendingHealthConnectWorkoutDeletions[session.id] = new Date().toISOString();
+      }
+      delete state.workoutSessions[session.id];
+      affectedExerciseIds.forEach((exerciseId) => recalculateExerciseBestSets(state, exerciseId));
+    },
+    markHealthConnectDeletionComplete(
+      state,
+      action: PayloadAction<MarkHealthConnectDeletionCompleteInput>
+    ) {
+      if (state.pendingHealthConnectWorkoutDeletions) {
+        delete state.pendingHealthConnectWorkoutDeletions[action.payload.sessionId];
+      }
+    },
     hideWorkoutFromHistory(state, action: PayloadAction<string>) {
       // Soft-hide from the History list only — the session keeps feeding analytics.
       const session = state.workoutSessions[action.payload];
@@ -1320,7 +1441,8 @@ export const workoutSlice = createSlice({
         return;
       }
 
-      session.healthConnectSyncVersion = 1;
+      if ((session.contentRevision ?? 1) !== action.payload.revision) return;
+      session.healthConnectSyncVersion = action.payload.revision;
       session.healthConnectSyncedAt = action.payload.syncedAt;
     },
     updateProfile(state, action: PayloadAction<UpdateProfileInput>) {
@@ -1361,6 +1483,7 @@ export const {
   createExercise,
   createWorkoutProgram,
   deleteExercise,
+  deleteCompletedWorkout,
   deleteSet,
   deleteWorkoutProgram,
   dismissExerciseMergeSuggestion,
@@ -1372,11 +1495,13 @@ export const {
   hydrateWorkoutState,
   markAchievementsEarned,
   markCurrentRestTimerHandled,
+  markHealthConnectDeletionComplete,
   markWorkoutHealthConnectSynced,
   mergeExercise,
   removeExerciseFromActiveSession,
   pauseCurrentWorkout,
   repeatWorkoutSession,
+  replaceCompletedWorkout,
   resumeCurrentWorkout,
   reorderProgramExercises,
   reorderWorkoutDays,

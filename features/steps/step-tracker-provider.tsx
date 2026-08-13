@@ -13,6 +13,7 @@ import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import {
   addStepCountListener,
   clearStepHistory,
+  deleteHealthConnectWorkout,
   exportSensorHistory,
   getDailySteps,
   getHealthConnectDailySteps,
@@ -31,6 +32,7 @@ import {
 } from '@/modules/step-tracker';
 import { selectAllCompletedSessions } from '@/features/workouts/workout-selectors';
 import {
+  markHealthConnectDeletionComplete,
   markWorkoutHealthConnectSynced,
   updateProfile,
 } from '@/features/workouts/workout-slice';
@@ -43,6 +45,7 @@ import { fillDailyStepRange } from '@/features/steps/step-history';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 export const DEFAULT_DAILY_STEP_GOAL = 10_000;
+const emptyPendingWorkoutDeletions: Record<string, string> = {};
 
 export type StepDataSource = 'healthConnect' | 'sensor' | 'none';
 
@@ -123,6 +126,10 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
   const dispatch = useAppDispatch();
   const profile = useAppSelector((state) => state.workout.profile);
   const completedSessions = useAppSelector(selectAllCompletedSessions);
+  const pendingWorkoutDeletions = useAppSelector(
+    (state) =>
+      state.workout.pendingHealthConnectWorkoutDeletions ?? emptyPendingWorkoutDeletions
+  );
   const [days, setDays] = useState<DailyStepTotal[]>([]);
   const [sensorDays, setSensorDays] = useState<DailyStepTotal[]>([]);
   const [source, setSource] = useState<StepDataSource>('none');
@@ -231,6 +238,18 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
 
         if (canWriteWorkouts && syncEnabledAt) {
           let nextSyncError: string | null = null;
+          for (const sessionId of Object.keys(pendingWorkoutDeletions)) {
+            try {
+              if (await deleteHealthConnectWorkout(sessionId)) {
+                dispatch(markHealthConnectDeletionComplete({ sessionId }));
+              }
+            } catch (syncError) {
+              nextSyncError = syncError instanceof Error
+                ? syncError.message
+                : 'Unable to delete a workout from Health Connect.';
+              break;
+            }
+          }
           const sessionsToSync = getWorkoutsEligibleForHealthConnectSync(
             completedSessions,
             syncEnabledAt
@@ -244,12 +263,14 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
                 sessionId: session.id,
                 startedAt: session.startedAt,
                 title: session.name,
+                revision: session.contentRevision ?? 1,
               });
               if (didWrite) {
                 dispatch(
                   markWorkoutHealthConnectSynced({
                     sessionId: session.id,
                     syncedAt: new Date().toISOString(),
+                    revision: session.contentRevision ?? 1,
                   })
                 );
               }
@@ -283,6 +304,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
     completedSessions,
     dispatch,
     profile?.bodyweightUpdatedAt,
+    pendingWorkoutDeletions,
     profile?.healthConnectWorkoutSyncEnabledAt,
   ]);
 

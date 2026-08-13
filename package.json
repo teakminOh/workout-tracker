@@ -11,11 +11,12 @@
     "test:calories": "tsx --test features/workouts/workout-calories.test.ts",
     "test:activity": "tsx --test features/activity/activity-calories.test.ts features/activity/activity-range-summary.test.ts features/activity/activity-value-format.test.ts features/steps/health-connect-sync.test.ts features/steps/step-history.test.ts",
     "test:data": "tsx --test features/workouts/workout-storage-validation.test.ts",
-    "test:workouts": "tsx --test features/workouts/exercise-progress.test.ts features/workouts/workout-best-set.test.ts features/workouts/workout-calories.test.ts features/workouts/workout-feedback.test.ts features/workouts/workout-name.test.ts features/workouts/workout-pause.test.ts features/workouts/workout-range-analytics.test.ts features/workouts/workout-timing.test.ts"
+    "test:workouts": "tsx --test features/workouts/exercise-progress.test.ts features/workouts/workout-best-set.test.ts features/workouts/workout-calories.test.ts features/workouts/workout-feedback.test.ts features/workouts/workout-history-edit.test.ts features/workouts/workout-name.test.ts features/workouts/workout-pause.test.ts features/workouts/workout-range-analytics.test.ts features/workouts/workout-timing.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/datetimepicker": "8.4.4",
     "@react-navigation/native": "^7.1.8",
     "@reduxjs/toolkit": "^2.12.0",
     "expo": "~54.0.36",

@@ -1,4 +1,5 @@
-import * as Notifications from 'expo-notifications';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import type * as Notifications from 'expo-notifications';
 import { useRouter, type Href } from 'expo-router';
 import {
   createContext,
@@ -57,15 +58,27 @@ const WorkoutFeedbackContext = createContext<WorkoutFeedbackContextValue>({
   openNotificationSettings: async () => undefined,
 });
 
-const ensureRestNotificationChannel = async () => {
+type NotificationsModule = typeof Notifications;
+const canUseNativeNotifications =
+  Platform.OS !== 'web' &&
+  Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+let notificationsPromise: Promise<NotificationsModule> | null = null;
+
+const getNotifications = () => {
+  if (!canUseNativeNotifications) return null;
+  notificationsPromise ??= import('expo-notifications');
+  return notificationsPromise;
+};
+
+const ensureRestNotificationChannel = async (notifications: NotificationsModule) => {
   if (Platform.OS !== 'android') {
     return;
   }
 
-  await Notifications.setNotificationChannelAsync(REST_NOTIFICATION_CHANNEL_ID, {
+  await notifications.setNotificationChannelAsync(REST_NOTIFICATION_CHANNEL_ID, {
     name: 'Workout rest timers',
     description: 'Alerts when a workout rest period is complete.',
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: notifications.AndroidImportance.HIGH,
     lightColor: Palette.accent,
     sound: 'default',
     vibrationPattern: [0, 180, 100, 220],
@@ -90,23 +103,6 @@ const getExactAlarmAccess = async (): Promise<ExactAlarmAccess> => {
   }
 };
 
-if (Platform.OS !== 'web') {
-  Notifications.setNotificationHandler({
-    handleNotification: async (notification) => {
-      const isRestNotification =
-        notification.request.content.data?.type === REST_NOTIFICATION_TYPE;
-      const shouldPresent = !(isRestNotification && AppState.currentState === 'active');
-
-      return {
-        shouldPlaySound: shouldPresent,
-        shouldSetBadge: false,
-        shouldShowBanner: shouldPresent,
-        shouldShowList: shouldPresent,
-      };
-    },
-  });
-}
-
 export function WorkoutFeedbackProvider({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
   const router = useRouter();
@@ -114,7 +110,7 @@ export function WorkoutFeedbackProvider({ children }: { children: ReactNode }) {
   const exercises = useAppSelector((state) => state.workout.exercises);
   const timer = activeSession?.restTimer;
   const [permission, setPermission] = useState<RestNotificationPermission>(() =>
-    Platform.OS === 'web' ? 'unavailable' : 'undetermined'
+    canUseNativeNotifications ? 'undetermined' : 'unavailable'
   );
   const [exactAlarmAccess, setExactAlarmAccess] = useState<ExactAlarmAccess>(() =>
     Platform.OS === 'android' ? 'checking' : 'not_required'
@@ -124,16 +120,31 @@ export function WorkoutFeedbackProvider({ children }: { children: ReactNode }) {
     useState(false);
 
   useEffect(() => {
-    if (Platform.OS === 'web') {
+    const notificationsRequest = getNotifications();
+    if (!notificationsRequest) {
       return;
     }
 
     let isMounted = true;
     const refreshPermission = async () => {
       try {
-        await ensureRestNotificationChannel();
+        const notifications = await notificationsRequest;
+        notifications.setNotificationHandler({
+          handleNotification: async (notification) => {
+            const isRestNotification =
+              notification.request.content.data?.type === REST_NOTIFICATION_TYPE;
+            const shouldPresent = !(isRestNotification && AppState.currentState === 'active');
+            return {
+              shouldPlaySound: shouldPresent,
+              shouldSetBadge: false,
+              shouldShowBanner: shouldPresent,
+              shouldShowList: shouldPresent,
+            };
+          },
+        });
+        await ensureRestNotificationChannel(notifications);
         const [permissions, nextExactAlarmAccess] = await Promise.all([
-          Notifications.getPermissionsAsync(),
+          notifications.getPermissionsAsync(),
           getExactAlarmAccess(),
         ]);
         if (isMounted) {
@@ -162,14 +173,16 @@ export function WorkoutFeedbackProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const requestRestNotificationPermission = useCallback(async () => {
-    if (Platform.OS === 'web') {
+    const notificationsRequest = getNotifications();
+    if (!notificationsRequest) {
       return 'unavailable' as const;
     }
 
     setIsRequestingPermission(true);
     try {
-      await ensureRestNotificationChannel();
-      const permissions = await Notifications.requestPermissionsAsync({
+      const notifications = await notificationsRequest;
+      await ensureRestNotificationChannel(notifications);
+      const permissions = await notifications.requestPermissionsAsync({
         ios: { allowAlert: true, allowBadge: false, allowSound: true },
       });
       const nextPermission = getRestNotificationPermission(permissions, Platform.OS);
@@ -220,42 +233,32 @@ export function WorkoutFeedbackProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS === 'web') {
+    const notificationsRequest = getNotifications();
+    if (!notificationsRequest) {
       return;
     }
-
-    const openActiveWorkout = (response: Notifications.NotificationResponse | null) => {
-      if (response?.notification.request.content.data?.type !== REST_NOTIFICATION_TYPE) {
-        return;
-      }
-
-      if (activeSession) {
-        router.push('/start-workout' as Href);
-      } else {
-        router.replace('/' as Href);
-      }
-      try {
-        Notifications.clearLastNotificationResponse();
-      } catch {
-        // Native response clearing is best-effort.
-      }
+    let disposed = false;
+    let subscription: Notifications.Subscription | null = null;
+    void notificationsRequest.then((notifications) => {
+      if (disposed) return;
+      const openActiveWorkout = (response: Notifications.NotificationResponse | null) => {
+        if (response?.notification.request.content.data?.type !== REST_NOTIFICATION_TYPE) return;
+        if (activeSession) router.push('/start-workout' as Href);
+        else router.replace('/' as Href);
+        try { notifications.clearLastNotificationResponse(); } catch { /* best-effort */ }
+      };
+      try { openActiveWorkout(notifications.getLastNotificationResponse()); } catch { /* best-effort */ }
+      subscription = notifications.addNotificationResponseReceivedListener(openActiveWorkout);
+    }).catch(() => undefined);
+    return () => {
+      disposed = true;
+      subscription?.remove();
     };
-
-    try {
-      openActiveWorkout(Notifications.getLastNotificationResponse());
-    } catch {
-      // The response API is unavailable on web and a few non-native test runtimes.
-    }
-
-    const subscription = Notifications.addNotificationResponseReceivedListener(
-      openActiveWorkout
-    );
-    return () => subscription.remove();
   }, [activeSession, router]);
 
   useEffect(() => {
     if (
-      Platform.OS === 'web' ||
+      !canUseNativeNotifications ||
       permission !== 'granted' ||
       !activeSession ||
       !timer
@@ -266,23 +269,25 @@ export function WorkoutFeedbackProvider({ children }: { children: ReactNode }) {
     let disposed = false;
 
     void (async () => {
+      const notifications = await getNotifications();
+      if (!notifications) return;
       const didSchedule = await scheduleRestNotification({
         exerciseName: exercises[timer.exerciseId]?.name ?? 'Exercise',
         platform: Platform.OS,
-        scheduler: Notifications,
+        scheduler: notifications,
         sessionId: activeSession.id,
         timer,
       });
       if (disposed && didSchedule) {
-        await cancelRestNotification(activeSession.id, timer, Notifications);
+        await cancelRestNotification(activeSession.id, timer, notifications);
       }
     })().catch(() => undefined);
 
     return () => {
       disposed = true;
-      void cancelRestNotification(activeSession.id, timer, Notifications).catch(
-        () => undefined
-      );
+      void getNotifications()?.then((notifications) =>
+        cancelRestNotification(activeSession.id, timer, notifications)
+      ).catch(() => undefined);
     };
   }, [activeSession, exercises, permission, timer]);
 

@@ -2084,6 +2084,11 @@ export type TrainingFocusBreakdown = {
 export type SessionDetail = {
   id: string;
   name: string;
+  notes?: string;
+  startedAt: string;
+  endedAt: string;
+  pausePeriods?: WorkoutSession['pausePeriods'];
+  sets: WorkoutSet[];
   dateLabel: string;
   totalSets: number;
   totalVolume: number;
@@ -2305,6 +2310,11 @@ export const selectSessionDetailById = createSelector(
     return {
       id: session.id,
       name: session.name,
+      notes: session.notes,
+      startedAt: session.startedAt,
+      endedAt: session.endedAt ?? session.startedAt,
+      pausePeriods: session.pausePeriods,
+      sets,
       dateLabel: getDateLabel(new Date(session.startedAt)),
       totalSets: summary.sets,
       totalVolume: summary.volume,

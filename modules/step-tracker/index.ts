@@ -43,6 +43,7 @@ export type HealthConnectWorkout = {
   sessionId: string;
   startedAt: string;
   title: string;
+  revision?: number;
 };
 
 type StepTrackerEvents = {
@@ -69,8 +70,10 @@ declare class StepTrackerNativeModule extends NativeModule<StepTrackerEvents> {
     title: string,
     startedAt: string,
     endedAt: string,
-    activeCalories?: number
+    activeCalories?: number,
+    revision?: number
   ): Promise<boolean>;
+  deleteHealthConnectWorkoutAsync(sessionId: string): Promise<boolean>;
   openHealthConnectSettingsAsync(): Promise<void>;
 }
 
@@ -161,9 +164,14 @@ export async function writeHealthConnectWorkout(workout: HealthConnectWorkout) {
       workout.title,
       workout.startedAt,
       workout.endedAt,
-      workout.activeCalories
+      workout.activeCalories,
+      workout.revision
     ) ?? false
   );
+}
+
+export async function deleteHealthConnectWorkout(sessionId: string) {
+  return nativeModule?.deleteHealthConnectWorkoutAsync(sessionId) ?? false;
 }
 
 export async function openHealthConnectSettings() {

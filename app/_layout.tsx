@@ -110,6 +110,10 @@ export default function RootLayout() {
                         options={{ title: 'Health Connect Privacy' }}
                       />
                       <Stack.Screen name="session/[sessionId]" options={{ title: 'Workout' }} />
+                      <Stack.Screen
+                        name="session/[sessionId]/edit"
+                        options={{ title: 'Edit Workout' }}
+                      />
                     </Stack>
                   </View>
                 </DataSafetyGate>

@@ -246,12 +246,13 @@ class StepTrackerModule : Module() {
       }
 
     AsyncFunction("writeHealthConnectWorkoutAsync")
-      .SuspendBody<Boolean, String, String, String, String, Double?> {
+      .SuspendBody<Boolean, String, String, String, String, Double?, Double?> {
         sessionId: String,
         title: String,
         startedAt: String,
         endedAt: String,
-        activeCalories: Double? ->
+        activeCalories: Double?,
+        revision: Double? ->
         val context = requireContext()
         require(getHealthConnectAvailability(context) == HEALTH_CONNECT_AVAILABLE) {
           "Health Connect is unavailable."
@@ -272,6 +273,8 @@ class StepTrackerModule : Module() {
 
         val zoneRules = ZoneId.systemDefault().rules
         val device = Device(type = Device.TYPE_PHONE)
+        val recordVersion = revision?.toLong()?.coerceAtLeast(1L) ?: HEALTH_CONNECT_SYNC_VERSION
+        deleteWorkoutRecords(client, sessionId)
         val records = mutableListOf<Record>()
         records.add(
           ExerciseSessionRecord(
@@ -283,7 +286,7 @@ class StepTrackerModule : Module() {
             title = title,
             metadata = Metadata.activelyRecorded(
               clientRecordId = "workout-tracker:$sessionId:exercise",
-              clientRecordVersion = HEALTH_CONNECT_SYNC_VERSION,
+              clientRecordVersion = recordVersion,
               device = device
             )
           )
@@ -299,7 +302,7 @@ class StepTrackerModule : Module() {
               energy = Energy.kilocalories(activeCalories),
               metadata = Metadata.activelyRecorded(
                 clientRecordId = "workout-tracker:$sessionId:active-calories",
-                clientRecordVersion = HEALTH_CONNECT_SYNC_VERSION,
+                clientRecordVersion = recordVersion,
                 device = device
               )
             )
@@ -307,6 +310,17 @@ class StepTrackerModule : Module() {
         }
 
         client.insertRecords(records)
+        true
+      }
+
+    AsyncFunction("deleteHealthConnectWorkoutAsync")
+      .SuspendBody<Boolean, String> { sessionId: String ->
+        val context = requireContext()
+        require(getHealthConnectAvailability(context) == HEALTH_CONNECT_AVAILABLE) {
+          "Health Connect is unavailable."
+        }
+        val client = HealthConnectClient.getOrCreate(context)
+        deleteWorkoutRecords(client, sessionId)
         true
       }
 
@@ -328,6 +342,19 @@ class StepTrackerModule : Module() {
       "isPermissionGranted" to hasActivityRecognitionPermission(context),
       "isTrackingEnabled" to storage.isTrackingEnabled(),
       "isServiceRunning" to StepTrackerEvents.isServiceRunning
+    )
+  }
+
+  private suspend fun deleteWorkoutRecords(client: HealthConnectClient, sessionId: String) {
+    client.deleteRecords(
+      ExerciseSessionRecord::class,
+      emptyList(),
+      listOf("workout-tracker:$sessionId:exercise")
+    )
+    client.deleteRecords(
+      ActiveCaloriesBurnedRecord::class,
+      emptyList(),
+      listOf("workout-tracker:$sessionId:active-calories")
     )
   }
 
