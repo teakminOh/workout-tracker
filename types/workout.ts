@@ -290,6 +290,10 @@ export type StartWorkoutSessionInput = {
   workoutDayTemplateId: string;
 };
 
+export type SetActiveWorkoutProgramInput = {
+  programId: string;
+};
+
 export type AddExerciseToSessionInput = {
   exerciseId: string;
 };

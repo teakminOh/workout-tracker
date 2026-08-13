@@ -70,6 +70,12 @@ export type ProgramSummary = {
   name: string;
   dayCount: number;
   exerciseCount: number;
+  isActive: boolean;
+};
+
+export type ActiveProgramWeeklyProgress = {
+  completedWorkouts: number;
+  plannedWorkouts: number;
 };
 
 export type ProgramEditorExercise = {
@@ -424,9 +430,8 @@ export const selectActiveWorkoutSession = createSelector(
 );
 
 export const selectActiveProgram = createSelector(
-  [selectActiveWorkoutSession, selectPrograms],
-  (activeSession, programs) =>
-    activeSession?.programId ? programs[activeSession.programId] ?? null : null
+  [selectPrograms],
+  (programs) => Object.values(programs).find((program) => program.isActive) ?? null
 );
 
 export const selectProgramSummaries = createSelector(
@@ -441,6 +446,7 @@ export const selectProgramSummaries = createSelector(
           id: program.id,
           name: program.name,
           dayCount: days.length,
+          isActive: program.isActive,
           exerciseCount: days.reduce(
             (total, day) => total + getProgramExercisesForDay(programExercises, day.id).length,
             0
@@ -505,6 +511,29 @@ export const selectActiveProgramDays = createSelector(
     }
 
     return getProgramDays(workoutDayTemplates, activeProgram);
+  }
+);
+
+export const selectActiveProgramWeeklyProgress = createSelector(
+  [selectActiveProgram, selectActiveProgramDays, selectAllCompletedSessions, selectTodayKey],
+  (activeProgram, activeProgramDays, completedSessions, todayKey): ActiveProgramWeeklyProgress => {
+    if (!activeProgram) return { completedWorkouts: 0, plannedWorkouts: 0 };
+
+    const end = getDateFromLocalKey(todayKey);
+    end.setHours(23, 59, 59, 999);
+    const start = new Date(end);
+    start.setDate(start.getDate() - 6);
+    start.setHours(0, 0, 0, 0);
+
+    return {
+      completedWorkouts: completedSessions.filter(
+        (session) =>
+          session.programId === activeProgram.id &&
+          getSessionStartedAtTime(session) >= start.getTime() &&
+          getSessionStartedAtTime(session) <= end.getTime()
+      ).length,
+      plannedWorkouts: activeProgramDays.length,
+    };
   }
 );
 

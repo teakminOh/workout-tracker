@@ -1457,10 +1457,7 @@ export default function StartWorkoutScreen() {
                     hitSlop={8}
                     className="flex-row items-center gap-1.5 px-2 py-2"
                     onPress={() =>
-                      router.push({
-                        pathname: '/exercise/[exerciseId]',
-                        params: { exerciseId: selectedExercise.id },
-                      } as Href)
+                      router.push(`/exercise/${selectedExercise.id}` as Href)
                     }>
                     <Icon name="bar-chart-2" size={15} color={Palette.accent} />
                     <ThemedText

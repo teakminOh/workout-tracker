@@ -9,9 +9,9 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test:calories": "tsx --test features/workouts/workout-calories.test.ts",
-    "test:activity": "tsx --test features/activity/activity-calories.test.ts features/activity/activity-range-summary.test.ts features/activity/activity-value-format.test.ts features/steps/health-connect-sync.test.ts features/steps/step-history.test.ts",
+    "test:activity": "tsx --test features/activity/activity-calories.test.ts features/activity/activity-range-summary.test.ts features/activity/activity-value-format.test.ts features/activity/metric-progress.test.ts features/steps/health-connect-sync.test.ts features/steps/step-history.test.ts",
     "test:data": "tsx --test features/workouts/workout-storage-validation.test.ts",
-    "test:workouts": "tsx --test features/workouts/exercise-progress.test.ts features/workouts/workout-best-set.test.ts features/workouts/workout-calories.test.ts features/workouts/workout-feedback.test.ts features/workouts/workout-name.test.ts features/workouts/workout-pause.test.ts features/workouts/workout-range-analytics.test.ts features/workouts/workout-timing.test.ts"
+    "test:workouts": "tsx --test features/workouts/active-program.test.ts features/workouts/exercise-progress.test.ts features/workouts/workout-best-set.test.ts features/workouts/workout-calories.test.ts features/workouts/workout-feedback.test.ts features/workouts/workout-name.test.ts features/workouts/workout-pause.test.ts features/workouts/workout-range-analytics.test.ts features/workouts/workout-timing.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

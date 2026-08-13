@@ -2,6 +2,11 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import { initialWorkoutState } from '@/features/workouts/seed-data';
 import {
+  normalizeActiveProgram,
+  selectNewestProgramId,
+  setActiveProgram,
+} from '@/features/workouts/active-program';
+import {
   clearExerciseBestSets,
   considerWorkoutSetForExerciseBests,
   deleteExerciseBestSets,
@@ -51,6 +56,7 @@ import type {
   ReorderProgramExercisesInput,
   ReorderWorkoutDaysInput,
   SetExerciseHiddenInput,
+  SetActiveWorkoutProgramInput,
   StartWorkoutSessionInput,
   UpdateExerciseInput,
   UpdateProfileInput,
@@ -206,6 +212,7 @@ export const workoutSlice = createSlice({
         exerciseBestSetCalculationVersion:
           action.payload.exerciseBestSetCalculationVersion,
       };
+      normalizeActiveProgram(hydratedState);
       ensureCurrentExerciseBestSets(hydratedState);
       return hydratedState;
     },
@@ -218,7 +225,7 @@ export const workoutSlice = createSlice({
         id: programId,
         name: action.payload.name.trim(),
         dayIds,
-        isActive: false,
+        isActive: Object.keys(state.programs).length === 0,
         startDate: now,
         createdAt: now,
         updatedAt: now,
@@ -250,6 +257,11 @@ export const workoutSlice = createSlice({
         });
       });
     },
+    setActiveWorkoutProgram(state, action: PayloadAction<SetActiveWorkoutProgramInput>) {
+      if (state.programs[action.payload.programId]) {
+        setActiveProgram(state, action.payload.programId);
+      }
+    },
     updateWorkoutProgram(state, action: PayloadAction<UpdateWorkoutProgramInput>) {
       const program = state.programs[action.payload.programId];
 
@@ -266,6 +278,8 @@ export const workoutSlice = createSlice({
       if (!program) {
         return;
       }
+
+      const wasActive = program.isActive;
 
       // Remove the program template (days + their program exercises) but keep
       // logged history. Completed sessions reference the gone IDs, yet the
@@ -289,6 +303,10 @@ export const workoutSlice = createSlice({
       });
 
       delete state.programs[program.id];
+
+      if (wasActive) {
+        setActiveProgram(state, selectNewestProgramId(state));
+      }
 
       // Discard any in-progress workout that belonged to this program.
       const activeSession = state.activeWorkoutSessionId
@@ -556,6 +574,8 @@ export const workoutSlice = createSlice({
       if (currentActiveSession?.status === 'active' || !program || !workoutDayTemplate) {
         return;
       }
+
+      setActiveProgram(state, program.id);
 
       const sessionId = createId('session');
       const now = new Date().toISOString();
@@ -1382,6 +1402,7 @@ export const {
   reorderWorkoutDays,
   resetAnalytics,
   setExerciseHidden,
+  setActiveWorkoutProgram,
   skipCurrentRestTimer,
   restoreExerciseToAnalytics,
   restoreWorkoutState,

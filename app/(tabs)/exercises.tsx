@@ -60,12 +60,7 @@ export default function ExercisesScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`View ${exercise.name} history`}
                   className="flex-1 gap-1"
-                  onPress={() =>
-                    router.push({
-                      pathname: '/exercise/[exerciseId]',
-                      params: { exerciseId: exercise.id },
-                    } as Href)
-                  }>
+                  onPress={() => router.push(`/exercise/${exercise.id}` as Href)}>
                   <ThemedText type="defaultSemiBold">{exercise.name}</ThemedText>
                   <ThemedText className="opacity-60">
                     {exercise.muscleGroups && exercise.muscleGroups.length > 0

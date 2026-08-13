@@ -10,6 +10,7 @@ import {
   needsExerciseBestSetRebuild,
 } from '@/features/workouts/workout-best-set';
 import { backfillRecentQuickWorkoutNames } from '@/features/workouts/workout-name';
+import { normalizeActiveProgram } from '@/features/workouts/active-program';
 import {
   hasStoredRecoveryData,
   isRecord,
@@ -163,6 +164,7 @@ export function migrateWorkoutState(state: WorkoutState): WorkoutState {
 
   state.exerciseCatalogReviewVersion ??= 0;
   state.dismissedExerciseMergePairs ??= [];
+  normalizeActiveProgram(state);
   backfillRecentQuickWorkoutNames(state);
   ensureCurrentExerciseBestSets(state);
 

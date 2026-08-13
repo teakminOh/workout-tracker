@@ -15,6 +15,7 @@ import { isWorkoutPaused } from '@/features/workouts/workout-timing';
 import {
   clearCurrentWorkout,
   deleteWorkoutProgram,
+  setActiveWorkoutProgram,
   startWorkoutSession,
 } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -133,6 +134,12 @@ export default function ProgramScreen() {
         </View>
 
         <View className="gap-3">
+          {!program.isActive ? (
+            <AppButton
+              title="Make Active Program"
+              onPress={() => dispatch(setActiveWorkoutProgram({ programId: program.id }))}
+            />
+          ) : null}
           <AppButton
             title="Edit Program"
             variant="secondary"

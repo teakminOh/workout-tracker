@@ -52,10 +52,15 @@ function ActiveWorkoutBanner({ session }: { session: WorkoutSession }) {
       accessibilityLabel={
         isPaused ? `Open ${session.name}, paused` : `Resume ${session.name}, in progress`
       }
-      className="flex-row items-center gap-3 border-b border-line bg-raised px-5 py-3"
+      style={{
+        borderCurve: 'continuous',
+        marginBottom: 8,
+        marginHorizontal: 12,
+      }}
+      className="flex-row items-center gap-3 rounded-10 bg-raised px-4 py-3"
       onPress={() => router.push('/start-workout' as Href)}>
-      <View className="h-9 w-9 items-center justify-center rounded-full bg-accent-soft">
-        <Icon name="activity" size={18} color={Palette.accent} />
+      <View className="h-9 w-9 items-center justify-center rounded-full bg-accent">
+        <Icon name={isPaused ? 'pause' : 'activity'} size={18} color={Palette.onAccent} />
       </View>
       <View className="flex-1">
         <ThemedText type="defaultSemiBold" numberOfLines={1}>
@@ -67,12 +72,7 @@ function ActiveWorkoutBanner({ session }: { session: WorkoutSession }) {
           {formatDuration(durationSeconds)} · {isPaused ? 'Paused' : 'In progress'}
         </ThemedText>
       </View>
-      <View className="flex-row items-center gap-1">
-        <ThemedText type="defaultSemiBold" style={{ color: Palette.accent }}>
-          {isPaused ? 'Open' : 'Resume'}
-        </ThemedText>
-        <Icon name="chevron-right" size={18} color={Palette.accent} />
-      </View>
+      <Icon name="chevron-right" size={18} color={Palette.cream} />
     </PressableScale>
   );
 }
@@ -86,12 +86,11 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
   const activeSession = useAppSelector(selectActiveWorkoutSession);
 
   return (
-    <View
-      style={{ borderTopWidth: 1, borderTopColor: Palette.line, backgroundColor: Palette.surface }}>
+    <View style={{ backgroundColor: Palette.bg }}>
       {activeSession ? <ActiveWorkoutBanner session={activeSession} /> : null}
       <View
         style={{ paddingBottom: Math.max(insets.bottom, 10) }}
-        className="flex-row w-full px-2 pt-2">
+        className="mx-3 flex-row rounded-10 border border-line bg-surface px-1 pt-2">
         {state.routes.map((route, index) => {
           const isFocused = state.index === index;
           const icon = tabIcons[route.name] ?? 'circle';
@@ -119,8 +118,10 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
                 onPress={onPress}>
                 <View
                   style={{ borderCurve: 'continuous' }}
-                  className="mb-1 h-9 w-16 items-center justify-center">
-                  <Icon name={icon} size={20} color={isFocused ? Palette.accent : Palette.muted} />
+                  className={`mb-1 h-8 w-12 items-center justify-center rounded-full ${
+                    isFocused ? 'bg-accent-soft' : ''
+                  }`}>
+                  <Icon name={icon} size={19} color={isFocused ? Palette.accent : Palette.muted} />
                 </View>
                 <ThemedText
                   style={{

@@ -11,13 +11,13 @@ module.exports = {
     extend: {
       colors: {
         // Warm charcoal dark theme — single source of truth is constants/theme.ts (Palette)
-        bg: '#262421',
-        surface: '#302D29',
-        raised: '#3B3733',
-        line: '#48433D',
-        cream: '#EDE9E2',
-        muted: '#A8A199',
-        faint: '#736D64',
+        bg: '#0B0C0D',
+        surface: '#141618',
+        raised: '#202326',
+        line: '#303438',
+        cream: '#F4F2ED',
+        muted: '#A5A8AA',
+        faint: '#666B70',
         accent: {
           DEFAULT: '#E8743B',
           pressed: '#C95E2C',
