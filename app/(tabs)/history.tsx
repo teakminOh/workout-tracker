@@ -79,7 +79,7 @@ export default function HistoryScreen() {
               key={workout.id}
               accessibilityRole="button"
               style={cardStyle}
-              className="gap-3 rounded-10 bg-surface p-5"
+              className="gap-3 rounded-10 border border-line bg-surface p-4"
               onPress={() =>
                 router.push({
                   pathname: '/session/[sessionId]',
@@ -125,7 +125,7 @@ export default function HistoryScreen() {
             </PressableScale>
           ))
         ) : (
-          <View style={cardStyle} className="rounded-10 bg-surface p-5">
+          <View style={cardStyle} className="rounded-10 border border-line bg-surface p-5">
             <ThemedText className="opacity-60">
               No completed workouts yet. Finish a workout to see it here.
             </ThemedText>

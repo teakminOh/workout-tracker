@@ -105,7 +105,7 @@ export async function parseWorkoutBackup(raw: string): Promise<ParsedWorkoutBack
     typeof parsed.checksum !== 'string' ||
     !isRecord(parsed.data)
   ) {
-    throw new Error('This is not a supported Workout Tracker backup.');
+    throw new Error('This is not a supported MinimalFit backup.');
   }
 
   const data = parsed.data;
@@ -176,7 +176,7 @@ export async function exportWorkoutBackup(workoutState: WorkoutState) {
   }
 
   await Sharing.shareAsync(file.uri, {
-    dialogTitle: 'Save Workout Tracker backup',
+    dialogTitle: 'Save MinimalFit backup',
     mimeType: 'application/json',
     UTI: 'public.json',
   });

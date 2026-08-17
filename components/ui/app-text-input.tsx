@@ -16,7 +16,7 @@ export function AppTextInput({ className, ...props }: AppTextInputProps) {
     <TextInput
       placeholderTextColor={Palette.faint}
       style={{ borderCurve: 'continuous' }}
-      className={['min-h-12 rounded-10 bg-raised px-4 text-base text-cream', className]
+      className={['min-h-12 rounded-10 border border-line bg-raised px-4 text-base text-cream', className]
         .filter(Boolean)
         .join(' ')}
       {...props}

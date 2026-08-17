@@ -24,7 +24,7 @@ export function MuscleGroupBreakdown({ muscleGroups }: MuscleGroupBreakdownProps
   return (
     <View className="gap-3">
       <ThemedText type="label">Muscles trained</ThemedText>
-      <View style={cardStyle} className="gap-3 rounded-10 bg-surface p-5">
+      <View style={cardStyle} className="gap-3 rounded-10 border border-line bg-surface p-4">
         {muscleGroups.map((item) => (
           <View key={item.muscleGroup} className="gap-1.5">
             <View className="flex-row items-center justify-between">
@@ -35,7 +35,7 @@ export function MuscleGroupBreakdown({ muscleGroups }: MuscleGroupBreakdownProps
                 {item.sets} {item.sets === 1 ? 'set' : 'sets'}
               </ThemedText>
             </View>
-            <ProgressBar progress={maxSets > 0 ? item.sets / maxSets : 0} />
+            <ProgressBar progress={maxSets > 0 ? item.sets / maxSets : 0} tone="training" />
           </View>
         ))}
       </View>

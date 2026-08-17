@@ -25,7 +25,7 @@ export function FocusBreakdown({ focus }: FocusBreakdownProps) {
         <ThemedText type="label">Training focus</ThemedText>
         <ThemedText type="label">{focus.verdict}</ThemedText>
       </View>
-      <View style={cardStyle} className="gap-3 rounded-10 bg-surface p-5">
+      <View style={cardStyle} className="gap-3 rounded-10 border border-line bg-surface p-4">
         {focus.items.map((item) => (
           <View key={item.goal} className="gap-1.5">
             <View className="flex-row items-center justify-between">
@@ -37,7 +37,7 @@ export function FocusBreakdown({ focus }: FocusBreakdownProps) {
                 {item.sets === 1 ? 'set' : 'sets'}
               </ThemedText>
             </View>
-            <ProgressBar progress={item.share} />
+            <ProgressBar progress={item.share} tone={item.goal === 'strength' ? 'strength' : 'training'} />
           </View>
         ))}
       </View>

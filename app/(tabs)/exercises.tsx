@@ -4,8 +4,8 @@ import { ScrollView, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AppButton } from '@/components/ui/app-button';
+import { AddButton } from '@/components/ui/add-button';
 import { useAppDialog } from '@/components/ui/app-dialog';
-import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { categoryLabels, muscleLabels } from '@/components/workout/exercise-picker';
@@ -55,7 +55,7 @@ export default function ExercisesScreen() {
               <View
                 key={exercise.id}
                 style={cardStyle}
-                className="flex-row items-center gap-3 rounded-10 bg-surface p-4">
+                className="flex-row items-center gap-3 rounded-10 border border-line bg-surface p-4">
                 <PressableScale
                   accessibilityRole="button"
                   accessibilityLabel={`View ${exercise.name} history`}
@@ -101,7 +101,7 @@ export default function ExercisesScreen() {
               </View>
             ))
           ) : (
-            <View style={cardStyle} className="rounded-10 bg-surface p-5">
+            <View style={cardStyle} className="rounded-10 border border-line bg-surface p-5">
               <ThemedText className="opacity-60">
                 No exercises yet. Tap + to create your first one.
               </ThemedText>
@@ -116,7 +116,7 @@ export default function ExercisesScreen() {
               <View
                 key={exercise.id}
                 style={cardStyle}
-                className="flex-row items-center justify-between gap-3 rounded-10 bg-surface p-4">
+                className="flex-row items-center justify-between gap-3 rounded-10 border border-line bg-surface p-4">
                 <ThemedText type="defaultSemiBold" className="flex-1">
                   {exercise.name}
                 </ThemedText>
@@ -134,13 +134,10 @@ export default function ExercisesScreen() {
         ) : null}
       </ScrollView>
       <View pointerEvents="box-none" className="absolute bottom-5 left-0 right-0 items-center">
-        <PressableScale
+        <AddButton
           accessibilityLabel="Create new exercise"
-          accessibilityRole="button"
-          className="h-16 w-16 items-center justify-center rounded-full bg-accent"
-          onPress={() => router.push('/create-exercise' as Href)}>
-          <Icon name="plus" size={30} color={Palette.onAccent} />
-        </PressableScale>
+          onPress={() => router.push('/create-exercise' as Href)}
+        />
       </View>
     </ThemedView>
   );

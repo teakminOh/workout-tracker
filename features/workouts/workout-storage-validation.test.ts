@@ -11,6 +11,15 @@ test('accepts the current workout state structure', () => {
   assert.equal(validateWorkoutState(initialWorkoutState), true);
 });
 
+test('validates optional daily activity goals', () => {
+  const state = structuredClone(initialWorkoutState);
+  state.profile = { dailyStepGoal: 10_000, dailyActiveCalorieGoal: 500 };
+  assert.equal(validateWorkoutState(state), true);
+
+  state.profile.dailyActiveCalorieGoal = Number.NaN;
+  assert.equal(validateWorkoutState(state), false);
+});
+
 test('accepts legacy workout state without the best-set cache', () => {
   const state = structuredClone(initialWorkoutState);
 

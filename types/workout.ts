@@ -67,6 +67,7 @@ export type UserProfile = {
   bodyweightUpdatedAt?: string;
   sex?: BiologicalSex;
   dailyStepGoal?: number;
+  dailyActiveCalorieGoal?: number;
   healthConnectWorkoutSyncEnabledAt?: string;
 };
 

@@ -2,10 +2,12 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { MetricColors, type MetricTone } from '@/constants/theme';
 
 type AnalyticsMetric = {
   label: string;
   value: number | string;
+  tone?: MetricTone;
 };
 
 type WorkoutAnalyticsSummaryProps = {
@@ -22,7 +24,7 @@ export function WorkoutAnalyticsSummary({
   return (
     <View
       style={{ borderCurve: 'continuous' }}
-      className={['gap-4 rounded-10 bg-surface p-5', className].filter(Boolean).join(' ')}>
+      className={['gap-4 rounded-10 border border-line bg-surface p-4', className].filter(Boolean).join(' ')}>
       <View className="flex-row flex-wrap gap-x-2 gap-y-4">
         {metrics.map((metric) => (
           <View
@@ -31,7 +33,10 @@ export function WorkoutAnalyticsSummary({
             <ThemedText
               type="subtitle"
               numberOfLines={1}
-              style={{ fontVariant: ['tabular-nums'] }}>
+              style={{
+                fontVariant: ['tabular-nums'],
+                color: MetricColors[metric.tone ?? 'training'].solid,
+              }}>
               {metric.value}
             </ThemedText>
             <ThemedText type="label">{metric.label}</ThemedText>

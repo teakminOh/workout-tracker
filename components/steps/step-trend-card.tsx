@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native';
 import { DailyActivityBarChart } from '@/components/activity/daily-activity-bar-chart';
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { DataCard } from '@/components/ui/data-card';
 import { Palette } from '@/constants/theme';
 import {
   DEFAULT_DAILY_STEP_GOAL,
@@ -10,18 +11,15 @@ import {
 } from '@/features/steps/step-tracker-provider';
 import { useAppSelector } from '@/store/hooks';
 
-const cardStyle = { borderCurve: 'continuous' } as const;
-
 export function StepTrendCard() {
   const { days, source, sensorStatus, healthConnectStatus, isLoading } = useStepTracker();
   const goal =
     useAppSelector((state) => state.workout.profile?.dailyStepGoal) ??
     DEFAULT_DAILY_STEP_GOAL;
-  const maxSteps = Math.max(goal, ...days.map((day) => day.steps), 1);
   const average =
     days.length > 0 ? Math.round(days.reduce((sum, day) => sum + day.steps, 0) / days.length) : 0;
 
-  if (Platform.OS !== 'android') {
+  if (Platform.OS !== 'android' && source !== 'preview') {
     return null;
   }
 
@@ -33,16 +31,20 @@ export function StepTrendCard() {
           <View className="flex-row items-center gap-1">
             <View className="h-2 w-2 rounded-full bg-accent" />
             <ThemedText className="text-[12px] opacity-60">
-              {source === 'healthConnect' ? 'Health Connect' : 'Phone sensor'}
+              {source === 'healthConnect'
+                ? 'Health Connect'
+                : source === 'preview'
+                  ? 'Expo Go preview'
+                  : 'Phone sensor'}
             </ThemedText>
           </View>
         ) : null}
       </View>
 
-      <View style={cardStyle} className="gap-5 rounded-10 bg-surface p-5">
+      <DataCard tone="steps" animated className="gap-5">
         {isLoading ? (
           <ThemedText className="opacity-60">Loading step history…</ThemedText>
-        ) : !sensorStatus.isSupported &&
+        ) : source !== 'preview' && !sensorStatus.isSupported &&
           healthConnectStatus.availability === 'unavailable' ? (
           <View className="flex-row items-start gap-3">
             <Icon name="activity" color={Palette.muted} />
@@ -59,7 +61,8 @@ export function StepTrendCard() {
 
             <DailyActivityBarChart
               days={days.map((day) => ({ date: day.date, value: day.steps }))}
-              maxValue={maxSteps}
+              tone="steps"
+              reference={{ label: 'Daily goal', value: goal }}
               unit="steps"
             />
 
@@ -70,7 +73,7 @@ export function StepTrendCard() {
             ) : null}
           </>
         )}
-      </View>
+      </DataCard>
     </View>
   );
 }

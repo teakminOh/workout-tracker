@@ -1,35 +1,51 @@
 /**
- * Single dark theme: warm charcoal surfaces, cream text, one orange accent.
- * Depth comes from progressively lighter background shades (bg -> surface -> raised),
- * not borders or shadows. Keep these values in sync with tailwind.config.js.
+ * Near-black performance theme with semantic metric colors.
+ * Keep these values in sync with tailwind.config.js.
  */
 
 import { Platform } from 'react-native';
 
 export const Palette = {
-  /** Page background — deep warm charcoal */
-  bg: '#262421',
+  bg: '#050607',
   /** Cards and grouped content */
-  surface: '#302D29',
+  surface: '#101215',
   /** Inputs, secondary buttons, elements nested inside cards */
-  raised: '#3B3733',
+  raised: '#191C20',
   /** Rare hairlines */
-  line: '#48433D',
+  line: '#292E34',
   /** Primary text — off-white cream, softer than pure white */
-  cream: '#EDE9E2',
+  cream: '#F5F7F8',
   /** Secondary text and idle icons */
-  muted: '#A8A199',
+  muted: '#8E969F',
   /** Placeholders and disabled text */
-  faint: '#736D64',
+  faint: '#5D646D',
   /** The one vibrant orange — primary actions, active states, progress */
-  accent: '#E8743B',
-  accentPressed: '#C95E2C',
+  accent: '#FF6B35',
+  accentPressed: '#E8511D',
   /** Translucent orange tint for selected surfaces */
-  accentSoft: 'rgba(232, 116, 59, 0.14)',
+  accentSoft: 'rgba(255, 107, 53, 0.15)',
   /** Text/icons placed on solid accent backgrounds */
-  onAccent: '#262421',
-  danger: '#D9655B',
+  onAccent: '#050607',
+  steps: '#22D3EE',
+  stepsSoft: 'rgba(34, 211, 238, 0.14)',
+  calories: '#F7C948',
+  caloriesSoft: 'rgba(247, 201, 72, 0.14)',
+  training: '#B7FF3C',
+  trainingSoft: 'rgba(183, 255, 60, 0.14)',
+  strength: '#A78BFA',
+  strengthSoft: 'rgba(167, 139, 250, 0.14)',
+  danger: '#FF5D68',
 } as const;
+
+export type MetricTone = 'activity' | 'calories' | 'steps' | 'strength' | 'training';
+
+export const MetricColors: Record<MetricTone, { solid: string; soft: string }> = {
+  activity: { solid: Palette.accent, soft: Palette.accentSoft },
+  calories: { solid: Palette.calories, soft: Palette.caloriesSoft },
+  steps: { solid: Palette.steps, soft: Palette.stepsSoft },
+  strength: { solid: Palette.strength, soft: Palette.strengthSoft },
+  training: { solid: Palette.training, soft: Palette.trainingSoft },
+};
 
 const themeColors = {
   text: Palette.cream,

@@ -3,6 +3,7 @@ import type { WorkoutSession } from '@/types/workout';
 
 export const STEP_CALORIE_CALCULATION_VERSION = 1 as const;
 export const DEFAULT_ACTIVITY_TREND_DAYS = 7;
+export const DEFAULT_DAILY_ACTIVE_CALORIE_GOAL = 500;
 
 export type DailyActiveCalories = {
   date: string;

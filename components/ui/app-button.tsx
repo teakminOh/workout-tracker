@@ -55,7 +55,7 @@ export function AppButton({
         gap: 8,
       }}
       className={[
-        'min-h-12 rounded-10 px-4 py-3',
+        'min-h-12 rounded-10 border border-line px-4 py-3',
         buttonClassNames[variant],
         disabled ? 'opacity-40' : undefined,
         className,

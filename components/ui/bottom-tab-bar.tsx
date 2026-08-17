@@ -2,6 +2,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import Animated, { FadeIn, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -84,10 +85,11 @@ function ActiveWorkoutBanner({ session }: { session: WorkoutSession }) {
 export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const activeSession = useAppSelector(selectActiveWorkoutSession);
+  const reduceMotion = useReducedMotion();
 
   return (
     <View
-      style={{ borderTopWidth: 1, borderTopColor: Palette.line, backgroundColor: Palette.surface }}>
+      style={{ borderTopWidth: 1, borderTopColor: Palette.line, backgroundColor: Palette.bg }}>
       {activeSession ? <ActiveWorkoutBanner session={activeSession} /> : null}
       <View
         style={{ paddingBottom: Math.max(insets.bottom, 10) }}
@@ -120,6 +122,13 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
                 <View
                   style={{ borderCurve: 'continuous' }}
                   className="mb-1 h-9 w-16 items-center justify-center">
+                  {isFocused ? (
+                    <Animated.View
+                      entering={reduceMotion ? undefined : FadeIn.duration(180)}
+                      layout={reduceMotion ? undefined : LinearTransition.springify().damping(18)}
+                      className="absolute inset-0 rounded-full border border-line bg-raised"
+                    />
+                  ) : null}
                   <Icon name={icon} size={20} color={isFocused ? Palette.accent : Palette.muted} />
                 </View>
                 <ThemedText

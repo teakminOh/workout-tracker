@@ -1,10 +1,12 @@
 import { View } from 'react-native';
+import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { Palette } from '@/constants/theme';
 import { WORKOUT_CATEGORY_COLORS } from '@/constants/workout-category-colors';
 import { WORKOUT_CATEGORIES } from '@/features/workouts/workout-name';
 import type { WorkoutFrequencyBucket } from '@/features/workouts/workout-range-analytics';
+import { Motion } from '@/constants/motion';
 
 const describeBucket = (bucket: WorkoutFrequencyBucket) => {
   if (bucket.sets === 0) {
@@ -25,6 +27,7 @@ export function WorkoutFrequencyChart({
   compact?: boolean;
 }) {
   const maxSets = Math.max(...buckets.map((bucket) => bucket.sets), 1);
+  const reduceMotion = useReducedMotion();
   const chartHeight = compact ? 64 : 112;
   const presentCategories = new Set(
     buckets.flatMap((bucket) => bucket.segments.map((segment) => segment.category))
@@ -64,7 +67,8 @@ export function WorkoutFrequencyChart({
                 </ThemedText>
               ) : null}
               {columnHeight > 0 ? (
-                <View
+                <Animated.View
+                  entering={reduceMotion ? undefined : FadeInUp.delay(Math.min(240, buckets.indexOf(bucket) * 35)).duration(Motion.chart)}
                   className="w-full overflow-hidden rounded-t-sm"
                   style={{ height: columnHeight, backgroundColor: Palette.raised }}>
                   {bucket.segments.map((segment) => (
@@ -76,7 +80,7 @@ export function WorkoutFrequencyChart({
                       }}
                     />
                   ))}
-                </View>
+                </Animated.View>
               ) : null}
             </View>
           );

@@ -5,6 +5,7 @@ import {
   type DailyActiveCalories,
 } from '@/features/activity/activity-calories';
 import { useStepTracker } from '@/features/steps/step-tracker-provider';
+import { PREVIEW_BODYWEIGHT_KG } from '@/features/steps/expo-go-activity-preview';
 import { selectAllCompletedSessions } from '@/features/workouts/workout-selectors';
 import { useAppSelector } from '@/store/hooks';
 
@@ -24,7 +25,7 @@ export function useDailyActiveCalories(): DailyActivityCalories {
   const days = useMemo(
     () =>
       calculateDailyActiveCalories({
-        bodyweightKg,
+        bodyweightKg: source === 'preview' ? (bodyweightKg ?? PREVIEW_BODYWEIGHT_KG) : bodyweightKg,
         hasStepData: source !== 'none',
         sessions: completedSessions,
         stepDays,

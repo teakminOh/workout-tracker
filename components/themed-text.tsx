@@ -6,7 +6,7 @@ import { useThemeColor } from '@/hooks/use-theme-color';
 export type ThemedTextProps = TextProps & {
   lightColor?: string;
   darkColor?: string;
-  type?: 'default' | 'title' | 'defaultSemiBold' | 'subtitle' | 'label' | 'link';
+  type?: 'default' | 'title' | 'hero' | 'metric' | 'defaultSemiBold' | 'subtitle' | 'label' | 'link';
 };
 
 export function ThemedText({
@@ -24,6 +24,8 @@ export function ThemedText({
         { color },
         type === 'default' ? styles.default : undefined,
         type === 'title' ? styles.title : undefined,
+        type === 'hero' ? styles.hero : undefined,
+        type === 'metric' ? styles.metric : undefined,
         type === 'defaultSemiBold' ? styles.defaultSemiBold : undefined,
         type === 'subtitle' ? styles.subtitle : undefined,
         type === 'label' ? styles.label : undefined,
@@ -46,21 +48,35 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   title: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontSize: 30,
+    fontWeight: '800',
     lineHeight: 34,
-    letterSpacing: -0.4,
+    letterSpacing: -0.8,
+  },
+  hero: {
+    fontSize: 52,
+    fontWeight: '800',
+    lineHeight: 56,
+    letterSpacing: -1.8,
+    fontVariant: ['tabular-nums'],
+  },
+  metric: {
+    fontSize: 24,
+    fontWeight: '800',
+    lineHeight: 28,
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
   },
   subtitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: '700',
     lineHeight: 24,
   },
   label: {
     fontSize: 12,
     fontWeight: '600',
     lineHeight: 16,
-    letterSpacing: 1.3,
+    letterSpacing: 1.5,
     textTransform: 'uppercase',
     color: Palette.muted,
   },

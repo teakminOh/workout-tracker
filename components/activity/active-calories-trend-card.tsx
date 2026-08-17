@@ -2,24 +2,27 @@ import { View } from 'react-native';
 
 import { DailyActivityBarChart } from '@/components/activity/daily-activity-bar-chart';
 import { ThemedText } from '@/components/themed-text';
+import { DataCard } from '@/components/ui/data-card';
+import { Palette } from '@/constants/theme';
 import { useDailyActiveCalories } from '@/features/activity/use-daily-active-calories';
-
-const cardStyle = { borderCurve: 'continuous' } as const;
+import { useStepTracker } from '@/features/steps/step-tracker-provider';
 
 export function ActiveCaloriesTrendCard() {
   const { averageCalories, days, isComplete, totalCalories } = useDailyActiveCalories();
-  const maxCalories = Math.max(...days.map((day) => day.activeCalories), 1);
+  const { source } = useStepTracker();
 
   return (
     <View className="gap-3">
       <ThemedText type="label">Active calories · Last 7 days</ThemedText>
-      <View style={cardStyle} className="gap-5 rounded-10 bg-surface p-5">
+      <DataCard tone="calories" animated className="gap-5">
         <View className="flex-row items-baseline justify-between gap-3">
           <View>
-            <ThemedText type="title" style={{ fontVariant: ['tabular-nums'] }}>
+            <ThemedText type="hero" style={{ color: Palette.calories }}>
               {totalCalories.toLocaleString()}
             </ThemedText>
-            <ThemedText className="text-[13px] opacity-60">estimated kcal</ThemedText>
+            <ThemedText className="text-[13px] opacity-60">
+              {source === 'preview' ? 'Expo Go preview kcal' : 'estimated kcal'}
+            </ThemedText>
           </View>
           {isComplete ? (
             <ThemedText className="opacity-60">
@@ -30,7 +33,8 @@ export function ActiveCaloriesTrendCard() {
 
         <DailyActivityBarChart
           days={days.map((day) => ({ date: day.date, value: day.activeCalories }))}
-          maxValue={maxCalories}
+          tone="calories"
+          reference={{ label: 'Daily average', value: averageCalories }}
           unit="kcal"
         />
 
@@ -41,10 +45,12 @@ export function ActiveCaloriesTrendCard() {
           </ThemedText>
         ) : (
           <ThemedText className="text-center text-[12px] opacity-50">
-            Estimated from steps, bodyweight, and completed workouts.
+            {source === 'preview'
+              ? 'Temporary walking estimate plus real completed-workout calories.'
+              : 'Estimated from steps, bodyweight, and completed workouts.'}
           </ThemedText>
         )}
-      </View>
+      </DataCard>
     </View>
   );
 }

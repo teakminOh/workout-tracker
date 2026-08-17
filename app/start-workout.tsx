@@ -19,6 +19,7 @@ import { useAppDialog } from '@/components/ui/app-dialog';
 import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
+import { MetricRing } from '@/components/ui/metric-ring';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { WorkoutAnalyticsSummary } from '@/components/workout/analytics-summary';
@@ -265,6 +266,14 @@ function LiveWorkoutMetrics({
   const restExerciseName = session.restTimer
     ? exercises[session.restTimer.exerciseId]?.name ?? 'Exercise'
     : null;
+  const restDurationSeconds = session.restTimer
+    ? Math.max(
+        1,
+        (new Date(session.restTimer.endsAt).getTime() -
+          new Date(session.restTimer.startedAt).getTime()) /
+          1000
+      )
+    : 1;
   const sessionProgress = plannedTotalSets > 0 ? totalSets / plannedTotalSets : 0;
   const activeCalories = calculateWorkoutActiveCalories({
     bodyweightKg,
@@ -278,16 +287,18 @@ function LiveWorkoutMetrics({
   return (
     <WorkoutAnalyticsSummary
       metrics={[
-        { label: 'Sets', value: totalSets },
-        { label: 'Volume', value: totalVolume },
-        { label: 'Time', value: formatDuration(durationSeconds) },
+        { label: 'Sets', value: totalSets, tone: 'training' },
+        { label: 'Volume', value: totalVolume, tone: 'strength' },
+        { label: 'Time', value: formatDuration(durationSeconds), tone: 'activity' },
         {
           label: 'Rest',
+          tone: 'activity',
           value:
             restSeconds === null ? '—' : restSeconds > 0 ? formatDuration(restSeconds) : 'Ready',
         },
         {
           label: 'Est. calories',
+          tone: 'calories',
           value: activeCalories !== null ? `~${activeCalories} kcal` : '—',
         },
       ]}>
@@ -306,7 +317,16 @@ function LiveWorkoutMetrics({
           </ThemedText>
         ) : null}
         {session.restTimer ? (
-          <View className="gap-2 rounded-10 bg-raised p-3" style={cardStyle}>
+          <View className="gap-3 rounded-10 border border-line bg-raised p-3" style={cardStyle}>
+            <View className="items-center">
+              <MetricRing
+                progress={(restSeconds ?? 0) / restDurationSeconds}
+                value={restSeconds !== null && restSeconds > 0 ? formatDuration(restSeconds) : 'READY'}
+                label="rest timer"
+                tone="activity"
+                size={124}
+              />
+            </View>
             <View className="flex-row flex-wrap items-center justify-between gap-2">
               <View className="min-w-0 flex-1">
                 <ThemedText type="defaultSemiBold">

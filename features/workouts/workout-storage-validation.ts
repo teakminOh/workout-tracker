@@ -335,6 +335,7 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
         (value.profile.sex === undefined ||
           isOneOf(value.profile.sex, ['male', 'female'])) &&
         isOptionalFiniteNumber(value.profile.dailyStepGoal) &&
+        isOptionalFiniteNumber(value.profile.dailyActiveCalorieGoal) &&
         isOptionalString(value.profile.healthConnectWorkoutSyncEnabledAt))) &&
     (value.earnedAchievementIds === undefined ||
       isStringArray(value.earnedAchievementIds)) &&

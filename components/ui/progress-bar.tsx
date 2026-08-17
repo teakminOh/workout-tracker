@@ -7,18 +7,19 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { Palette } from '@/constants/theme';
+import { MetricColors, type MetricTone } from '@/constants/theme';
 
 type ProgressBarProps = {
   /** 0..1 — values outside the range are clamped. */
   progress: number;
   className?: string;
+  tone?: MetricTone;
 };
 
 /**
  * Thin accent progress bar that animates smoothly between values.
  */
-export function ProgressBar({ progress, className }: ProgressBarProps) {
+export function ProgressBar({ progress, className, tone = 'activity' }: ProgressBarProps) {
   const clamped = Math.min(1, Math.max(0, progress));
   const width = useSharedValue(clamped);
 
@@ -40,7 +41,7 @@ export function ProgressBar({ progress, className }: ProgressBarProps) {
         .filter(Boolean)
         .join(' ')}>
       <Animated.View
-        style={[{ backgroundColor: Palette.accent, borderRadius: 999, height: '100%' }, fillStyle]}
+        style={[{ backgroundColor: MetricColors[tone].solid, borderRadius: 999, height: '100%' }, fillStyle]}
       />
     </View>
   );

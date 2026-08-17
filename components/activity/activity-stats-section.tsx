@@ -4,12 +4,15 @@ import { View } from 'react-native';
 import { ActiveCaloriesTrendCard } from '@/components/activity/active-calories-trend-card';
 import { ThemedText } from '@/components/themed-text';
 import { AppButton } from '@/components/ui/app-button';
+import { DataCard } from '@/components/ui/data-card';
+import { Palette } from '@/constants/theme';
 import { StepTrendCard } from '@/components/steps/step-trend-card';
 import {
   calculateActivityRangeSummary,
   type ActivityRangeMetric,
 } from '@/features/activity/activity-range-summary';
 import { useStepTracker, type StepHistoryResult } from '@/features/steps/step-tracker-provider';
+import { PREVIEW_BODYWEIGHT_KG } from '@/features/steps/expo-go-activity-preview';
 import { selectAllCompletedSessions } from '@/features/workouts/workout-selectors';
 import type { WorkoutAnalyticsRange } from '@/features/workouts/workout-range-analytics';
 import { useAppSelector } from '@/store/hooks';
@@ -37,12 +40,12 @@ function MetricCard({
   unit: 'steps' | 'kcal';
 }) {
   return (
-    <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+    <DataCard tone={unit === 'steps' ? 'steps' : 'calories'} animated className="gap-4">
       <ThemedText type="label">{label}</ThemedText>
       {metric ? (
         <>
           <View>
-            <ThemedText type="title" style={{ fontVariant: ['tabular-nums'] }}>
+            <ThemedText type="hero" style={{ color: unit === 'steps' ? Palette.steps : Palette.calories }}>
               {metric.average.toLocaleString()}
             </ThemedText>
             <ThemedText className="text-[13px] opacity-60">average {unit} / day</ThemedText>
@@ -69,7 +72,7 @@ function MetricCard({
       ) : (
         <ThemedText className="opacity-60">No {unit === 'steps' ? 'step' : 'calorie'} history is available for this period.</ThemedText>
       )}
-    </View>
+    </DataCard>
   );
 }
 
@@ -146,7 +149,7 @@ export function ActivityStatsSection({
   const summary = useMemo(
     () =>
       calculateActivityRangeSummary({
-        bodyweightKg,
+        bodyweightKg: source === 'preview' ? (bodyweightKg ?? PREVIEW_BODYWEIGHT_KG) : bodyweightKg,
         endDate,
         hasStepSource: source !== 'none',
         requestedStart: startDate,
@@ -169,6 +172,11 @@ export function ActivityStatsSection({
   return (
     <View className="gap-3">
       <ThemedText type="label">Activity · {rangeLabels[range]}</ThemedText>
+      {source === 'preview' ? (
+        <ThemedText className="text-[12px] opacity-60">
+          Expo Go preview · temporary activity data, never saved or used in production.
+        </ThemedText>
+      ) : null}
       {isLoading ? (
         <View style={cardStyle} className="rounded-10 bg-surface p-5">
           <ThemedText className="opacity-60">Loading activity history…</ThemedText>

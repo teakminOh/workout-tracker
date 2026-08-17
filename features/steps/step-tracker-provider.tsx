@@ -1,3 +1,4 @@
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import {
   createContext,
   useCallback,
@@ -42,12 +43,17 @@ import {
   shouldImportHealthConnectWeight,
 } from '@/features/steps/health-connect-sync';
 import { fillDailyStepRange } from '@/features/steps/step-history';
+import {
+  getExpoGoPreviewStartDate,
+  getExpoGoPreviewStepHistory,
+  shouldUseExpoGoActivityPreview,
+} from '@/features/steps/expo-go-activity-preview';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 export const DEFAULT_DAILY_STEP_GOAL = 10_000;
 const emptyPendingWorkoutDeletions: Record<string, string> = {};
 
-export type StepDataSource = 'healthConnect' | 'sensor' | 'none';
+export type StepDataSource = 'healthConnect' | 'sensor' | 'preview' | 'none';
 
 export type StepHistoryResult = {
   coverageStart: string | null;
@@ -94,6 +100,11 @@ const initialHealthConnectStatus: HealthConnectStatus = {
   isPermissionGranted: false,
   supportsOnDeviceSteps: false,
 };
+
+const isExpoGoActivityPreview = shouldUseExpoGoActivityPreview({
+  isDevelopment: __DEV__,
+  executionEnvironment: Constants.executionEnvironment,
+});
 
 const StepTrackerContext = createContext<StepTrackerContextValue | null>(null);
 
@@ -151,6 +162,21 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
     }
 
     const operation = (async () => {
+      if (isExpoGoActivityPreview) {
+        const range = getRecentDateRange(7);
+        setSensorStatus(initialSensorStatus);
+        setHealthConnectStatus(initialHealthConnectStatus);
+        setHealthConnectHasStepData(false);
+        setHealthConnectSyncError(null);
+        setDays(getExpoGoPreviewStepHistory(range.start, range.end));
+        setSensorDays([]);
+        setSource('preview');
+        setNotificationPermissionGranted(null);
+        setError(null);
+        setIsLoading(false);
+        return;
+      }
+
       if (Platform.OS !== 'android' || !isStepTrackerNativeModuleAvailable) {
         setSensorStatus(initialSensorStatus);
         setHealthConnectStatus(initialHealthConnectStatus);
@@ -398,6 +424,15 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
         return { coverageStart: null, days: [], isComplete: false };
       }
 
+      if (source === 'preview') {
+        const coverageStart = requestedStart ?? getExpoGoPreviewStartDate(endDate);
+        return {
+          coverageStart,
+          days: getExpoGoPreviewStepHistory(coverageStart, endDate),
+          isComplete: requestedStart !== null,
+        };
+      }
+
       if (source === 'sensor') {
         const history = await exportSensorHistory();
         const availableDates = Object.keys(history).sort();
@@ -477,7 +512,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
           {
             title: 'Allow step tracking',
             message:
-              'Workout Tracker uses physical activity access to count your steps while tracking is enabled.',
+              'MinimalFit uses physical activity access to count your steps while tracking is enabled.',
             buttonPositive: 'Allow',
             buttonNegative: 'Not now',
           }

@@ -1,7 +1,6 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import Animated, { ZoomIn } from 'react-native-reanimated';
 
 import { ActivityStatsSection } from '@/components/activity/activity-stats-section';
 import { ThemedText } from '@/components/themed-text';
@@ -11,6 +10,7 @@ import { useAppDialog } from '@/components/ui/app-dialog';
 import { AppTextInput } from '@/components/ui/app-text-input';
 import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { Icon } from '@/components/ui/icon';
+import { MetricRing } from '@/components/ui/metric-ring';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { AchievementBadge } from '@/components/workout/achievement-badge';
 import { WorkoutAnalyticsSummary } from '@/components/workout/analytics-summary';
@@ -195,7 +195,7 @@ function chunkPairs<T>(items: T[]): T[][] {
 
 function RecordCard({ record }: { record: ExercisePersonalRecords }) {
   return (
-    <View style={cardStyle} className="gap-3 rounded-10 bg-surface p-5">
+    <View style={cardStyle} className="gap-3 rounded-10 border border-line bg-surface p-4">
       <View className="flex-row items-center gap-2">
         <Icon name="award" size={18} color={Palette.accent} />
         <ThemedText type="subtitle">{record.exerciseName}</ThemedText>
@@ -260,10 +260,10 @@ function WorkoutRangeOverview({
 
       <WorkoutAnalyticsSummary
         metrics={[
-          { label: 'Workouts', value: analytics.workouts },
-          { label: 'Sets', value: analytics.sets },
-          { label: 'Time', value: formatDuration(analytics.durationSeconds) },
-          { label: 'Workout kcal', value: caloriesValue },
+          { label: 'Workouts', value: analytics.workouts, tone: 'training' },
+          { label: 'Sets', value: analytics.sets, tone: 'strength' },
+          { label: 'Time', value: formatDuration(analytics.durationSeconds), tone: 'activity' },
+          { label: 'Workout kcal', value: caloriesValue, tone: 'calories' },
         ]}>
         {analytics.workouts > 0 && analytics.workoutsWithCalories === 0 ? (
           <ThemedText className="text-[13px] opacity-60">
@@ -278,7 +278,7 @@ function WorkoutRangeOverview({
         ) : null}
       </WorkoutAnalyticsSummary>
 
-      <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+      <View style={cardStyle} className="gap-4 rounded-10 border border-line bg-surface p-4">
         <View className="flex-row items-center justify-between gap-3">
           <ThemedText type="label">Training split</ThemedText>
           <ThemedText className="text-[12px] opacity-50">
@@ -404,7 +404,7 @@ export default function StatsScreen() {
             range={selectedRange}
             startDate={rangeAnalytics.startDateKey}
           />
-          <View style={cardStyle} className="gap-4 rounded-10 bg-surface p-5">
+          <View style={cardStyle} className="gap-4 rounded-10 border border-line bg-surface p-4">
             <View className="gap-3">
               <ThemedText type="title">No workout stats yet</ThemedText>
               <ThemedText className="opacity-60">
@@ -459,7 +459,7 @@ export default function StatsScreen() {
               <Icon name="chevron-down" size={20} color={Palette.muted} />
             </PressableScale>
 
-            <View style={cardStyle} className="gap-6 rounded-10 bg-surface p-5">
+            <View style={cardStyle} className="gap-6 rounded-10 border border-line bg-surface p-4">
               {trend.length >= 2 && trendConfig ? (
                 <ExerciseTrendChart
                   title={trendConfig.title}
@@ -493,21 +493,21 @@ export default function StatsScreen() {
         <ThemedText type="label">Lifetime</ThemedText>
 
         {/* Streak hero */}
-        <View style={cardStyle} className="items-center gap-3 rounded-10 bg-surface p-5">
-          <Icon name="zap" size={28} color={Palette.accent} />
-          <Animated.View entering={ZoomIn.springify().damping(14)} className="items-center">
-            <ThemedText type="title" style={{ fontSize: 56, lineHeight: 60, color: Palette.accent }}>
-              {activity.currentStreak}
-            </ThemedText>
-          </Animated.View>
-          <ThemedText type="label">day streak</ThemedText>
+        <View style={cardStyle} className="items-center gap-3 rounded-10 border border-line bg-surface p-4">
+          <MetricRing
+            progress={Math.min(1, activity.currentStreak / Math.max(7, activity.longestStreak))}
+            value={`${activity.currentStreak}`}
+            label="day streak"
+            tone="training"
+            size={164}
+          />
         </View>
 
         <WorkoutAnalyticsSummary
           metrics={[
-            { label: 'Current', value: activity.currentStreak },
-            { label: 'Longest', value: activity.longestStreak },
-            { label: 'Workouts', value: activity.totalWorkouts },
+            { label: 'Current', value: activity.currentStreak, tone: 'training' },
+            { label: 'Longest', value: activity.longestStreak, tone: 'activity' },
+            { label: 'Workouts', value: activity.totalWorkouts, tone: 'strength' },
           ]}
         />
 
@@ -522,7 +522,7 @@ export default function StatsScreen() {
             ) : null}
           </View>
           {!strength.isComplete ? (
-            <View style={cardStyle} className="gap-3 rounded-10 bg-surface p-5">
+            <View style={cardStyle} className="gap-3 rounded-10 border border-line bg-surface p-4">
               <ThemedText className="opacity-60">
                 Add your bodyweight and sex to see how your main lifts rank against
                 population strength standards.
@@ -534,7 +534,7 @@ export default function StatsScreen() {
               />
             </View>
           ) : strength.levels.length === 0 ? (
-            <View style={cardStyle} className="rounded-10 bg-surface p-5">
+            <View style={cardStyle} className="rounded-10 border border-line bg-surface p-4">
               <ThemedText className="opacity-60">
                 Log a main barbell lift (bench, squat, deadlift, overhead press, or row)
                 to see your level.
@@ -545,7 +545,7 @@ export default function StatsScreen() {
               <View
                 key={level.exerciseId}
                 style={cardStyle}
-                className="flex-row items-center justify-between gap-3 rounded-10 bg-surface p-5">
+                className="flex-row items-center justify-between gap-3 rounded-10 border border-line bg-surface p-4">
                 <View className="flex-1 gap-1">
                   <ThemedText type="defaultSemiBold">{level.exerciseName}</ThemedText>
                   <ThemedText className="opacity-60">{level.percentileLabel}</ThemedText>

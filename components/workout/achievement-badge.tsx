@@ -18,7 +18,7 @@ export function AchievementBadge({ achievement }: AchievementBadgeProps) {
   return (
     <View
       style={[cardStyle, isEarned ? { backgroundColor: Palette.accentSoft } : undefined]}
-      className={['flex-1 gap-2 rounded-10 p-4', isEarned ? '' : 'bg-surface']
+      className={['flex-1 gap-2 rounded-10 border border-line p-4', isEarned ? '' : 'bg-surface']
         .filter(Boolean)
         .join(' ')}>
       <Icon

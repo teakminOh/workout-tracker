@@ -9,6 +9,7 @@ import { useAppDialog } from '@/components/ui/app-dialog';
 import { AppTextInput } from '@/components/ui/app-text-input';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Palette } from '@/constants/theme';
+import { DEFAULT_DAILY_ACTIVE_CALORIE_GOAL } from '@/features/activity/activity-calories';
 import {
   DEFAULT_DAILY_STEP_GOAL,
   useStepTracker,
@@ -60,6 +61,9 @@ export default function ProfileScreen() {
   const [dailyStepGoal, setDailyStepGoal] = useState(
     `${profile?.dailyStepGoal ?? DEFAULT_DAILY_STEP_GOAL}`
   );
+  const [dailyActiveCalorieGoal, setDailyActiveCalorieGoal] = useState(
+    `${profile?.dailyActiveCalorieGoal ?? DEFAULT_DAILY_ACTIVE_CALORIE_GOAL}`
+  );
   const [isBackupWorking, setIsBackupWorking] = useState(false);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
@@ -70,6 +74,11 @@ export default function ProfileScreen() {
     Number.isInteger(parsedDailyStepGoal) &&
     parsedDailyStepGoal >= 1_000 &&
     parsedDailyStepGoal <= 100_000;
+  const parsedDailyActiveCalorieGoal = Number(dailyActiveCalorieGoal);
+  const canSaveDailyActiveCalorieGoal =
+    Number.isInteger(parsedDailyActiveCalorieGoal) &&
+    parsedDailyActiveCalorieGoal >= 50 &&
+    parsedDailyActiveCalorieGoal <= 5_000;
   const hasSensorHistory = sensorDays.some((day) => day.steps > 0);
   const healthConnectWorkoutSharingEnabled =
     healthConnectStatus.canWriteExercise &&
@@ -102,11 +111,16 @@ export default function ProfileScreen() {
     dispatch(updateProfile({ dailyStepGoal: parsedDailyStepGoal }));
   };
 
+  const handleSaveDailyActiveCalorieGoal = () => {
+    if (!canSaveDailyActiveCalorieGoal) return;
+    dispatch(updateProfile({ dailyActiveCalorieGoal: parsedDailyActiveCalorieGoal }));
+  };
+
   const handleClearStepHistory = () => {
     showDialog({
       title: 'Clear step history?',
       message:
-        'This permanently deletes the daily step totals stored by Workout Tracker. Continuous tracking stays enabled and starts a fresh baseline.',
+        'This permanently deletes the daily step totals stored by MinimalFit. Continuous tracking stays enabled and starts a fresh baseline.',
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -252,21 +266,23 @@ export default function ProfileScreen() {
               />
             </View>
 
-            <View className="gap-3 rounded-10 bg-surface p-5">
+            <View className="gap-3 rounded-10 border border-line bg-surface p-4">
               <View className="gap-1">
                 <ThemedText type="subtitle">Step data source</ThemedText>
                 <ThemedText className="opacity-60">
                   {stepSource === 'healthConnect'
                     ? 'Health Connect supplies steps and can keep bodyweight and completed workouts in sync.'
                     : stepSource === 'sensor'
-                      ? 'Workout Tracker is counting this phone’s steps with an ongoing Android notification.'
+                      ? 'MinimalFit is counting this phone’s steps with an ongoing Android notification.'
+                      : stepSource === 'preview'
+                        ? 'Expo Go is showing temporary preview activity. It is never saved, synced, backed up, or used in production.'
                       : healthConnectStatus.canReadSteps
                         ? 'Health Connect is connected but has no usable step data yet. The phone sensor remains available.'
                         : 'Health Connect is preferred. The phone sensor remains available as a fallback.'}
                 </ThemedText>
               </View>
 
-              {healthConnectStatus.availability === 'available' &&
+              {stepSource !== 'preview' && healthConnectStatus.availability === 'available' &&
               hasAnyHealthConnectAccess ? (
                 <View className="gap-1 rounded-10 bg-raised p-3">
                   <ThemedText className="text-[13px] opacity-70">
@@ -282,7 +298,7 @@ export default function ProfileScreen() {
                 </View>
               ) : null}
 
-              {healthConnectStatus.canReadSteps &&
+              {stepSource !== 'preview' && healthConnectStatus.canReadSteps &&
               !healthConnectStatus.supportsOnDeviceSteps &&
               !healthConnectHasStepData &&
               stepSource !== 'healthConnect' ? (
@@ -292,7 +308,7 @@ export default function ProfileScreen() {
                 </ThemedText>
               ) : null}
 
-              {healthConnectStatus.availability === 'available' &&
+              {stepSource !== 'preview' && healthConnectStatus.availability === 'available' &&
               hasAnyHealthConnectAccess ? (
                 <AppButton
                   title="Manage Health Connect Access"
@@ -311,7 +327,7 @@ export default function ProfileScreen() {
                 </ThemedText>
               ) : null}
 
-              {stepSource !== 'healthConnect' && sensorStatus.isSupported ? (
+              {stepSource !== 'healthConnect' && stepSource !== 'preview' && sensorStatus.isSupported ? (
                 sensorStatus.isTrackingEnabled ? (
                   <AppButton
                     title="Stop Phone Step Tracker"
@@ -327,7 +343,7 @@ export default function ProfileScreen() {
                 )
               ) : null}
 
-              {stepSource !== 'healthConnect' && sensorStatus.isSupported ? (
+              {stepSource !== 'healthConnect' && stepSource !== 'preview' && sensorStatus.isSupported ? (
                 <AppButton
                   title="Clear Phone Sensor History"
                   variant="danger"
@@ -363,7 +379,27 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
-        <View className="gap-4 rounded-10 bg-surface p-5">
+        <View className="gap-2">
+          <ThemedText type="label">Daily active calorie goal</ThemedText>
+          <AppTextInput
+            placeholder="500"
+            keyboardType="number-pad"
+            keyboardAppearance="dark"
+            value={dailyActiveCalorieGoal}
+            onChangeText={setDailyActiveCalorieGoal}
+          />
+          <ThemedText className="text-[13px] opacity-60">
+            Choose between 50 and 5,000 active kcal.
+          </ThemedText>
+          <AppButton
+            title="Save Calorie Goal"
+            variant="secondary"
+            disabled={!canSaveDailyActiveCalorieGoal}
+            onPress={handleSaveDailyActiveCalorieGoal}
+          />
+        </View>
+
+        <View className="gap-4 rounded-10 border border-line bg-surface p-4">
           <View className="gap-1">
             <ThemedText type="subtitle">Data & backups</ThemedText>
             <ThemedText className="opacity-60">

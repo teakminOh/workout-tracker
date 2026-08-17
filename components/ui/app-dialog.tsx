@@ -62,7 +62,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
         onRequestClose={close}>
         <Pressable className="flex-1 items-center justify-center px-8" style={backdropStyle} onPress={close}>
           <Pressable
-            className="w-full gap-4 rounded-10 bg-surface p-5"
+            className="w-full gap-4 rounded-10 border border-line bg-surface p-5"
             style={cardStyle}
             onPress={(event) => event.stopPropagation()}>
             <View className="gap-2">

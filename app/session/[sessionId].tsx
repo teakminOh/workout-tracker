@@ -120,7 +120,7 @@ export default function SessionDetailScreen() {
         </View>
 
         {session.notes ? (
-          <View style={cardStyle} className="gap-1 rounded-10 bg-surface p-5">
+          <View style={cardStyle} className="gap-1 rounded-10 border border-line bg-surface p-4">
             <ThemedText type="label">Notes</ThemedText>
             <ThemedText className="opacity-70">{session.notes}</ThemedText>
           </View>
@@ -128,11 +128,11 @@ export default function SessionDetailScreen() {
 
         <WorkoutAnalyticsSummary
           metrics={[
-            { label: 'Sets', value: session.totalSets },
-            { label: 'Volume', value: session.totalVolume },
-            { label: 'Time', value: formatDuration(session.durationSeconds) },
+            { label: 'Sets', value: session.totalSets, tone: 'training' },
+            { label: 'Volume', value: session.totalVolume, tone: 'strength' },
+            { label: 'Time', value: formatDuration(session.durationSeconds), tone: 'activity' },
             ...(session.activeCalories !== undefined
-              ? [{ label: 'Est. calories', value: `${session.activeCalories} kcal` }]
+              ? [{ label: 'Est. calories', value: `${session.activeCalories} kcal`, tone: 'calories' as const }]
               : []),
           ]}
         />
@@ -147,7 +147,7 @@ export default function SessionDetailScreen() {
               <View
                 key={exercise.exerciseId}
                 style={cardStyle}
-                className={`gap-2 rounded-10 bg-surface p-5 ${
+                className={`gap-2 rounded-10 border border-line bg-surface p-4 ${
                   exercise.excludedFromAnalytics ? 'opacity-50' : ''
                 }`}>
                 <View className="flex-row items-center justify-between gap-3">
@@ -187,7 +187,7 @@ export default function SessionDetailScreen() {
               </View>
             ))
           ) : (
-            <View style={cardStyle} className="rounded-10 bg-surface p-5">
+            <View style={cardStyle} className="rounded-10 border border-line bg-surface p-5">
               <ThemedText className="opacity-60">No sets were logged.</ThemedText>
             </View>
           )}
