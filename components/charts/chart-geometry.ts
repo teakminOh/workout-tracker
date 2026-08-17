@@ -42,8 +42,11 @@ export const scaleChartPoints = ({
   }));
 };
 
-export const getActivityChartDomain = (values: number[], referenceValue?: number) =>
-  Math.max(1, ...values.map(normalizeChartValue), normalizeChartValue(referenceValue ?? 0)) * 1.08;
+export const hasReachedActivityGoal = (value: number, goal: number) =>
+  Number.isFinite(goal) && goal > 0 && normalizeChartValue(value) >= goal;
+
+export const getActivityChartDomain = (values: number[], goalValue?: number) =>
+  Math.max(1, ...values.map(normalizeChartValue), normalizeChartValue(goalValue ?? 0)) * 1.08;
 
 export const getActivityBarGeometry = ({
   count,
@@ -71,5 +74,5 @@ export const getActivityBarGeometry = ({
   return { barHeight: Math.min(height, barHeight), barWidth, gap, startX };
 };
 
-export const getActivityReferenceY = ({ height, maxValue, value }: { height: number; maxValue: number; value: number }) =>
+export const getActivityGoalY = ({ height, maxValue, value }: { height: number; maxValue: number; value: number }) =>
   height - (normalizeChartValue(value) / Math.max(1, maxValue)) * height;

@@ -4,12 +4,17 @@ import { DailyActivityBarChart } from '@/components/activity/daily-activity-bar-
 import { ThemedText } from '@/components/themed-text';
 import { DataCard } from '@/components/ui/data-card';
 import { Palette } from '@/constants/theme';
+import { DEFAULT_DAILY_ACTIVE_CALORIE_GOAL } from '@/features/activity/activity-calories';
 import { useDailyActiveCalories } from '@/features/activity/use-daily-active-calories';
 import { useStepTracker } from '@/features/steps/step-tracker-provider';
+import { useAppSelector } from '@/store/hooks';
 
 export function ActiveCaloriesTrendCard() {
   const { averageCalories, days, isComplete, totalCalories } = useDailyActiveCalories();
   const { source } = useStepTracker();
+  const goal =
+    useAppSelector((state) => state.workout.profile?.dailyActiveCalorieGoal) ??
+    DEFAULT_DAILY_ACTIVE_CALORIE_GOAL;
 
   return (
     <View className="gap-3">
@@ -34,7 +39,7 @@ export function ActiveCaloriesTrendCard() {
         <DailyActivityBarChart
           days={days.map((day) => ({ date: day.date, value: day.activeCalories }))}
           tone="calories"
-          reference={{ label: 'Daily average', value: averageCalories }}
+          goal={{ label: 'Daily goal', value: goal }}
           unit="kcal"
         />
 

@@ -62,7 +62,7 @@ export function StepTrendCard() {
             <DailyActivityBarChart
               days={days.map((day) => ({ date: day.date, value: day.steps }))}
               tone="steps"
-              reference={{ label: 'Daily goal', value: goal }}
+              goal={{ label: 'Daily goal', value: goal }}
               unit="steps"
             />
 

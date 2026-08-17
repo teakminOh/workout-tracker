@@ -9,22 +9,24 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import {
   getActivityBarGeometry,
   getActivityChartDomain,
-  getActivityReferenceY,
+  getActivityGoalY,
   getNearestChartIndex,
+  hasReachedActivityGoal,
 } from '@/components/charts/chart-geometry';
 import { Motion } from '@/constants/motion';
 import { MetricColors, Palette, type MetricTone } from '@/constants/theme';
 
 export type DailyActivityChartPoint = { date: string; value: number };
-export type ActivityChartReference = { label: string; value: number };
+export type ActivityChartGoal = { label: string; value: number };
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 const dayFormatter = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
 const selectedDateFormatter = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', weekday: 'short' });
 const accessibleDateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
@@ -70,15 +72,63 @@ function ActivityBar({
   );
 }
 
+function GoalCheck({
+  delay,
+  height,
+  plotHeight,
+  width,
+  x,
+}: {
+  delay: number;
+  height: number;
+  plotHeight: number;
+  width: number;
+  x: number;
+}) {
+  const reduceMotion = useReducedMotion();
+  const opacity = useSharedValue(reduceMotion ? 1 : 0);
+  const centerX = x + width / 2;
+  const top = plotHeight - height;
+  const checkWidth = Math.max(2, Math.min(11, width - 4));
+  const checkHeight = Math.max(2, Math.min(7, height - 2));
+  const minimumCenterY = top + 1 + checkHeight / 2;
+  const maximumCenterY = top + height - 1 - checkHeight / 2;
+  const centerY = Math.min(maximumCenterY, Math.max(minimumCenterY, top + 9));
+  const path = `M ${centerX - checkWidth / 2} ${centerY} L ${centerX - checkWidth / 6} ${centerY + checkHeight / 2} L ${centerX + checkWidth / 2} ${centerY - checkHeight / 2}`;
+
+  useEffect(() => {
+    opacity.value = reduceMotion
+      ? 1
+      : withDelay(
+          delay + Motion.chart,
+          withTiming(1, { duration: Motion.quick, easing: Easing.out(Easing.cubic) })
+        );
+  }, [delay, opacity, reduceMotion]);
+
+  const animatedProps = useAnimatedProps(() => ({ opacity: opacity.value }));
+
+  return (
+    <AnimatedPath
+      d={path}
+      fill="none"
+      stroke={Palette.bg}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      animatedProps={animatedProps}
+    />
+  );
+}
+
 export function DailyActivityBarChart({
   days,
-  reference,
+  goal,
   tone,
   unit,
   variant = 'full',
 }: {
   days: DailyActivityChartPoint[];
-  reference: ActivityChartReference;
+  goal: ActivityChartGoal;
   tone: Extract<MetricTone, 'calories' | 'steps'>;
   unit: 'steps' | 'kcal';
   variant?: 'compact' | 'full';
@@ -90,7 +140,7 @@ export function DailyActivityBarChart({
   const [selectedIndex, setSelectedIndex] = useState(Math.max(0, days.length - 1));
   const selectedRef = useRef(selectedIndex);
   selectedRef.current = selectedIndex;
-  const domain = getActivityChartDomain(days.map((day) => day.value), reference.value);
+  const domain = getActivityChartDomain(days.map((day) => day.value), goal.value);
   const selected = days[selectedIndex] ?? days.at(-1);
   const color = MetricColors[tone].solid;
 
@@ -114,7 +164,7 @@ export function DailyActivityBarChart({
   // Rebuild when the data geometry changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [chartWidth, days.length, reduceMotion]);
-  const referenceY = getActivityReferenceY({ height: plotHeight, maxValue: domain, value: reference.value });
+  const goalY = getActivityGoalY({ height: plotHeight, maxValue: domain, value: goal.value });
   if (days.length === 0) return <ThemedText className="opacity-60">No activity data yet.</ThemedText>;
 
   return (
@@ -129,8 +179,8 @@ export function DailyActivityBarChart({
           </ThemedText>
         </View>
         <View className="items-end">
-          <ThemedText type="label">{reference.label}</ThemedText>
-          <ThemedText className="text-[13px]" style={{ color }}>{Math.round(reference.value).toLocaleString()}</ThemedText>
+          <ThemedText type="label">{goal.label}</ThemedText>
+          <ThemedText className="text-[13px]" style={{ color }}>{Math.round(goal.value).toLocaleString()}</ThemedText>
         </View>
       </View>
 
@@ -138,7 +188,7 @@ export function DailyActivityBarChart({
         <Svg
           accessible
           accessibilityRole="image"
-          accessibilityLabel={days.map((day) => `${accessibleDateFormatter.format(dateFromKey(day.date))}: ${Math.max(0, day.value).toLocaleString()} ${unit}`).join(', ')}
+          accessibilityLabel={days.map((day) => `${accessibleDateFormatter.format(dateFromKey(day.date))}: ${Math.max(0, day.value).toLocaleString()} ${unit}${hasReachedActivityGoal(day.value, goal.value) ? ', goal reached' : ''}`).join(', ')}
           width={chartWidth}
           height={plotHeight}>
           <Defs>
@@ -151,7 +201,7 @@ export function DailyActivityBarChart({
             <Line key={ratio} x1={0} x2={chartWidth} y1={plotHeight * ratio} y2={plotHeight * ratio} stroke={Palette.line} strokeWidth={1} />
           ))}
           <Line x1={0} x2={chartWidth} y1={plotHeight - 1} y2={plotHeight - 1} stroke={Palette.muted} strokeOpacity={0.45} />
-          <Line x1={0} x2={chartWidth} y1={referenceY} y2={referenceY} stroke={color} strokeOpacity={0.7} strokeDasharray="5 5" />
+          <Line x1={0} x2={chartWidth} y1={goalY} y2={goalY} stroke={color} strokeOpacity={0.7} strokeDasharray="5 5" />
           {days.map((day, index) => {
             const geometry = getActivityBarGeometry({ count: days.length, height: plotHeight - 4, maxValue: domain, minimumHeight: 4, value: day.value, width: chartWidth });
             return (
@@ -163,6 +213,20 @@ export function DailyActivityBarChart({
                 plotHeight={plotHeight}
                 color={color}
                 selected={index === selectedIndex}
+                delay={index * 35}
+              />
+            );
+          })}
+          {days.map((day, index) => {
+            if (!hasReachedActivityGoal(day.value, goal.value)) return null;
+            const geometry = getActivityBarGeometry({ count: days.length, height: plotHeight - 4, maxValue: domain, minimumHeight: 4, value: day.value, width: chartWidth });
+            return (
+              <GoalCheck
+                key={`${day.date}-goal`}
+                x={geometry.startX + index * (geometry.barWidth + geometry.gap)}
+                width={geometry.barWidth}
+                height={geometry.barHeight}
+                plotHeight={plotHeight}
                 delay={index * 35}
               />
             );
