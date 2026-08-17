@@ -28,7 +28,7 @@ export default function HistoryScreen() {
     showDialog({
       title: 'Clear history list?',
       message:
-        'This removes every workout from your history list. Your analytics and earned badges keep counting them — use Reset analytics on the Stats tab to wipe those.',
+        'This removes every workout from your history list. Your analytics still count them — use Reset analytics on the Stats tab to wipe those.',
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -43,7 +43,7 @@ export default function HistoryScreen() {
   const handleHideWorkout = (id: string, name: string) => {
     showDialog({
       title: 'Remove from history?',
-      message: `"${name}" will be hidden from your history. Your analytics and badges still count it.`,
+      message: `"${name}" will be hidden from your history. Your analytics still count it.`,
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         {

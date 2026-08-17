@@ -19,8 +19,8 @@ export default function HealthConnectRationaleScreen() {
         <View className="gap-3">
           <ThemedText type="title">How MinimalFit uses Health Connect</ThemedText>
           <ThemedText className="opacity-70">
-            MinimalFit reads your step count and recent bodyweight to estimate today&apos;s
-            activity and your recent seven-day trend.
+            MinimalFit reads your steps, distance, exercise time, and recent bodyweight to show
+            today&apos;s activity and your recent trends.
           </ThemedText>
         </View>
 

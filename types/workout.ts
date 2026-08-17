@@ -242,8 +242,6 @@ export type WorkoutState = {
   lastCreatedExerciseId?: string | null;
   /** Bodyweight + sex, used for strength-level scoring. */
   profile?: UserProfile;
-  /** Achievements that have ever been earned — kept sticky across data deletion. */
-  earnedAchievementIds?: string[];
   /** Last built-in catalog version whose duplicate suggestions were fully reviewed. */
   exerciseCatalogReviewVersion?: number;
   /** One-time version for assigning inferred names to recent legacy Quick Workouts. */

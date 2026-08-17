@@ -85,6 +85,8 @@ export default function ProfileScreen() {
     healthConnectStatus.canWriteActiveCalories;
   const hasAnyHealthConnectAccess =
     healthConnectStatus.canReadSteps ||
+    healthConnectStatus.canReadDistance ||
+    healthConnectStatus.canReadExercise ||
     healthConnectStatus.canReadWeight ||
     healthConnectStatus.canWriteExercise ||
     healthConnectStatus.canWriteActiveCalories;
@@ -292,6 +294,12 @@ export default function ProfileScreen() {
                     Weight · {healthConnectStatus.canReadWeight ? 'Allowed' : 'Not allowed'}
                   </ThemedText>
                   <ThemedText className="text-[13px] opacity-70">
+                    Distance · {healthConnectStatus.canReadDistance ? 'Allowed' : 'Not allowed'}
+                  </ThemedText>
+                  <ThemedText className="text-[13px] opacity-70">
+                    Exercise time · {healthConnectStatus.canReadExercise ? 'Allowed' : 'Not allowed'}
+                  </ThemedText>
+                  <ThemedText className="text-[13px] opacity-70">
                     New workouts ·{' '}
                     {healthConnectWorkoutSharingEnabled ? 'Shared' : 'Not shared'}
                   </ThemedText>
@@ -306,6 +314,16 @@ export default function ProfileScreen() {
                   No recent Health Connect steps were found. Connect a fitness app that writes
                   steps, or use the phone tracker below.
                 </ThemedText>
+              ) : null}
+
+              {stepSource !== 'preview' &&
+              healthConnectStatus.availability === 'available' &&
+              (!healthConnectStatus.canReadDistance || !healthConnectStatus.canReadExercise) ? (
+                <AppButton
+                  title="Allow Distance & Exercise Time"
+                  variant="secondary"
+                  onPress={() => void connectHealthConnect()}
+                />
               ) : null}
 
               {stepSource !== 'preview' && healthConnectStatus.availability === 'available' &&

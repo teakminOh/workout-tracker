@@ -11,7 +11,12 @@ import { Icon } from '@/components/ui/icon';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { WorkoutFrequencyChart } from '@/components/workout/workout-frequency-chart';
 import { Palette } from '@/constants/theme';
-import { DEFAULT_DAILY_ACTIVE_CALORIE_GOAL } from '@/features/activity/activity-calories';
+import {
+  DEFAULT_DAILY_ACTIVE_CALORIE_GOAL,
+  toLocalDateKey,
+} from '@/features/activity/activity-calories';
+import { resolveDailyActivityDisplayMetrics } from '@/features/activity/daily-activity-display';
+import { useActivityStreak } from '@/features/activity/use-activity-streak';
 import { useDailyActiveCalories } from '@/features/activity/use-daily-active-calories';
 import {
   DEFAULT_DAILY_STEP_GOAL,
@@ -28,7 +33,10 @@ import {
   getDateForLocalDay,
   useCurrentLocalDay,
 } from '@/features/workouts/use-current-local-day';
-import { isWorkoutPaused } from '@/features/workouts/workout-timing';
+import {
+  getWorkoutActiveDurationSeconds,
+  isWorkoutPaused,
+} from '@/features/workouts/workout-timing';
 import { EXERCISE_CATALOG_VERSION } from '@/features/workouts/exercise-catalog';
 import {
   completeExerciseCatalogReview,
@@ -59,6 +67,7 @@ export default function HomeScreen() {
     DEFAULT_DAILY_ACTIVE_CALORIE_GOAL;
   const {
     todaySteps,
+    healthActivityDays,
     source: stepSource,
     sensorStatus,
     healthConnectStatus,
@@ -67,6 +76,19 @@ export default function HomeScreen() {
     connectHealthConnect,
     enableSensorTracking,
   } = useStepTracker();
+  const todayHealthActivity = healthActivityDays.find((day) => day.date === currentLocalDay);
+  const todayWorkoutSeconds = completedSessions.reduce((total, session) => {
+    if (!session.endedAt || toLocalDateKey(new Date(session.startedAt)) !== currentLocalDay) return total;
+    return total + getWorkoutActiveDurationSeconds(session, session.endedAt);
+  }, 0);
+  const activityDisplayMetrics = resolveDailyActivityDisplayMetrics({
+    activeCalories: todayCalories.activeCalories,
+    externalExerciseMinutes: todayHealthActivity?.externalExerciseMinutes,
+    healthDistanceMeters: todayHealthActivity?.distanceMeters,
+    localWorkoutSeconds: todayWorkoutSeconds,
+    steps: stepSource === 'none' ? 0 : todaySteps,
+  });
+  const activityStreak = useActivityStreak({ today: currentLocalDay });
 
   useEffect(() => {
     if (mergeReview.isPending && mergeReview.suggestions.length === 0) {
@@ -113,6 +135,9 @@ export default function HomeScreen() {
             calories={todayCalories.activeCalories}
             calorieGoal={dailyActiveCalorieGoal}
             isPreview={stepSource === 'preview'}
+            metrics={activityDisplayMetrics}
+            streak={activityStreak.current}
+            streakIsComplete={activityStreak.isCurrentComplete}
             steps={stepSource === 'none' ? 0 : todaySteps}
             stepGoal={dailyStepGoal}
           />

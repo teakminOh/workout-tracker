@@ -71,10 +71,5 @@ export const getActivityBarGeometry = ({
   return { barHeight: Math.min(height, barHeight), barWidth, gap, startX };
 };
 
-export const getActivityBarCenter = ({ count, index, width }: { count: number; index: number; width: number }) => {
-  const geometry = getActivityBarGeometry({ count, height: 1, maxValue: 1, minimumHeight: 0, value: 0, width });
-  return geometry.startX + index * (geometry.barWidth + geometry.gap) + geometry.barWidth / 2;
-};
-
 export const getActivityReferenceY = ({ height, maxValue, value }: { height: number; maxValue: number; value: number }) =>
   height - (normalizeChartValue(value) / Math.max(1, maxValue)) * height;

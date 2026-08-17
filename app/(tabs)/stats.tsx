@@ -12,15 +12,15 @@ import { BottomSafeAreaView } from '@/components/ui/bottom-safe-area-view';
 import { Icon } from '@/components/ui/icon';
 import { MetricRing } from '@/components/ui/metric-ring';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { AchievementBadge } from '@/components/workout/achievement-badge';
 import { WorkoutAnalyticsSummary } from '@/components/workout/analytics-summary';
 import { ExerciseTrendChart } from '@/components/workout/exercise-trend-chart';
 import { FocusBreakdown } from '@/components/workout/focus-breakdown';
 import { MuscleGroupBreakdown } from '@/components/workout/muscle-group-breakdown';
 import { WorkoutFrequencyChart } from '@/components/workout/workout-frequency-chart';
 import { Palette } from '@/constants/theme';
+import { formatActivityStreakValue } from '@/features/activity/activity-streak';
+import { useActivityStreak } from '@/features/activity/use-activity-streak';
 import {
-  selectAchievements,
   selectAllCompletedSessions,
   selectExerciseTrend,
   selectExercisesWithHistory,
@@ -44,7 +44,7 @@ import {
   getDateForLocalDay,
   useCurrentLocalDay,
 } from '@/features/workouts/use-current-local-day';
-import { markAchievementsEarned, resetAnalytics } from '@/features/workouts/workout-slice';
+import { resetAnalytics } from '@/features/workouts/workout-slice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import type { TrainingGoal, WeightUnit } from '@/types/workout';
 import { formatDuration } from '@/utils/workout-formatters';
@@ -185,14 +185,6 @@ function TrendExercisePicker({
   );
 }
 
-function chunkPairs<T>(items: T[]): T[][] {
-  const pairs: T[][] = [];
-  for (let i = 0; i < items.length; i += 2) {
-    pairs.push(items.slice(i, i + 2));
-  }
-  return pairs;
-}
-
 function RecordCard({ record }: { record: ExercisePersonalRecords }) {
   return (
     <View style={cardStyle} className="gap-3 rounded-10 border border-line bg-surface p-4">
@@ -294,6 +286,67 @@ function WorkoutRangeOverview({
   );
 }
 
+function ActivityStreakOverview({
+  canRequestFullHistory,
+  current,
+  isCurrentComplete,
+  isLongestComplete,
+  longest,
+  onRequestFullHistory,
+  totalWorkouts,
+}: {
+  canRequestFullHistory: boolean;
+  current: number;
+  isCurrentComplete: boolean;
+  isLongestComplete: boolean;
+  longest: number;
+  onRequestFullHistory: () => void;
+  totalWorkouts: number;
+}) {
+  const currentValue = formatActivityStreakValue(current, isCurrentComplete);
+  const longestValue = formatActivityStreakValue(longest, isLongestComplete);
+
+  return (
+    <View className="gap-3">
+      <ThemedText type="label">Lifetime</ThemedText>
+      <View style={cardStyle} className="items-center gap-3 rounded-10 border border-line bg-surface p-4">
+        <MetricRing
+          progress={Math.min(1, current / Math.max(7, longest))}
+          value={currentValue}
+          label="day streak"
+          tone="training"
+          size={164}
+        />
+      </View>
+      <WorkoutAnalyticsSummary
+        metrics={[
+          { label: 'Current', value: currentValue, tone: 'training' },
+          {
+            label: isLongestComplete ? 'Longest' : 'Longest known',
+            value: longestValue,
+            tone: 'activity',
+          },
+          { label: 'Workouts', value: totalWorkouts, tone: 'strength' },
+        ]}>
+        {!isLongestComplete ? (
+          <View className="gap-3">
+            <ThemedText className="text-[13px] opacity-60">
+              Step history is incomplete, so these are the longest streaks MinimalFit can confirm.
+            </ThemedText>
+            {canRequestFullHistory ? (
+              <AppButton
+                title="Allow history access"
+                variant="secondary"
+                onPress={onRequestFullHistory}
+              />
+            ) : null}
+          </View>
+        ) : null}
+      </WorkoutAnalyticsSummary>
+    </View>
+  );
+}
+
 export default function StatsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ range?: string | string[] }>();
@@ -308,9 +361,11 @@ export default function StatsScreen() {
   const records = useAppSelector(selectPersonalRecords);
   const exerciseOptions = useAppSelector(selectExercisesWithHistory);
   const strength = useAppSelector(selectStrengthProfile);
-  const achievements = useAppSelector(selectAchievements);
-  const earnedAchievementIds = useAppSelector((state) => state.workout.earnedAchievementIds);
   const { width } = useWindowDimensions();
+  const activityStreak = useActivityStreak({
+    requestLifetimeHistory: true,
+    today: currentLocalDay,
+  });
 
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const [isTrendPickerVisible, setIsTrendPickerVisible] = useState(false);
@@ -344,24 +399,11 @@ export default function StatsScreen() {
     }
   }, [exerciseOptions, selectedExerciseId]);
 
-  // Persist newly-earned badges so they stick even if the underlying data is
-  // later deleted (sticky achievements).
-  useEffect(() => {
-    const persisted = new Set(earnedAchievementIds ?? []);
-    const newlyEarned = achievements
-      .filter((achievement) => achievement.isEarned && !persisted.has(achievement.id))
-      .map((achievement) => achievement.id);
-
-    if (newlyEarned.length > 0) {
-      dispatch(markAchievementsEarned(newlyEarned));
-    }
-  }, [achievements, earnedAchievementIds, dispatch]);
-
   const handleResetAnalytics = () => {
     showDialog({
       title: 'Reset analytics?',
       message:
-        'This permanently clears all logged workouts, the stats derived from them, and your earned badges. Your programs, exercises, and profile are kept. Workouts already shared to Health Connect remain there and can be managed separately. This can’t be undone.',
+        'This permanently clears all logged workouts and the stats derived from them. Your programs, exercises, and profile are kept. Workouts already shared to Health Connect remain there and can be managed separately. This can’t be undone.',
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -404,11 +446,20 @@ export default function StatsScreen() {
             range={selectedRange}
             startDate={rangeAnalytics.startDateKey}
           />
+          <ActivityStreakOverview
+            canRequestFullHistory={activityStreak.canRequestFullHistory}
+            current={activityStreak.current}
+            isCurrentComplete={activityStreak.isCurrentComplete}
+            isLongestComplete={activityStreak.isLongestComplete}
+            longest={activityStreak.longest}
+            onRequestFullHistory={() => void activityStreak.requestFullHistory()}
+            totalWorkouts={activity.totalWorkouts}
+          />
           <View style={cardStyle} className="gap-4 rounded-10 border border-line bg-surface p-4">
             <View className="gap-3">
               <ThemedText type="title">No workout stats yet</ThemedText>
               <ThemedText className="opacity-60">
-                Finish a workout and your streak, records, and strength trends will show up here.
+                Finish a workout and your records and strength trends will show up here.
               </ThemedText>
             </View>
             <AppButton title="Back Home" onPress={() => router.replace('/' as Href)} />
@@ -490,25 +541,14 @@ export default function StatsScreen() {
           </View>
         ) : null}
 
-        <ThemedText type="label">Lifetime</ThemedText>
-
-        {/* Streak hero */}
-        <View style={cardStyle} className="items-center gap-3 rounded-10 border border-line bg-surface p-4">
-          <MetricRing
-            progress={Math.min(1, activity.currentStreak / Math.max(7, activity.longestStreak))}
-            value={`${activity.currentStreak}`}
-            label="day streak"
-            tone="training"
-            size={164}
-          />
-        </View>
-
-        <WorkoutAnalyticsSummary
-          metrics={[
-            { label: 'Current', value: activity.currentStreak, tone: 'training' },
-            { label: 'Longest', value: activity.longestStreak, tone: 'activity' },
-            { label: 'Workouts', value: activity.totalWorkouts, tone: 'strength' },
-          ]}
+        <ActivityStreakOverview
+          canRequestFullHistory={activityStreak.canRequestFullHistory}
+          current={activityStreak.current}
+          isCurrentComplete={activityStreak.isCurrentComplete}
+          isLongestComplete={activityStreak.isLongestComplete}
+          longest={activityStreak.longest}
+          onRequestFullHistory={() => void activityStreak.requestFullHistory()}
+          totalWorkouts={activity.totalWorkouts}
         />
 
         {/* Strength level */}
@@ -575,21 +615,6 @@ export default function StatsScreen() {
             ))}
           </View>
         ) : null}
-
-        {/* Achievements */}
-        <View className="gap-3">
-          <ThemedText type="label">Achievements</ThemedText>
-          <View className="gap-2">
-            {chunkPairs(achievements).map((pair, index) => (
-              <View key={index} className="flex-row gap-2">
-                {pair.map((achievement) => (
-                  <AchievementBadge key={achievement.id} achievement={achievement} />
-                ))}
-                {pair.length === 1 ? <View className="flex-1" /> : null}
-              </View>
-            ))}
-          </View>
-        </View>
 
         {/* Danger zone */}
         <View className="gap-2 pt-2">

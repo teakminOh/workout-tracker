@@ -7,6 +7,8 @@ const permissions = [
   'android.permission.FOREGROUND_SERVICE_HEALTH',
   'android.permission.RECEIVE_BOOT_COMPLETED',
   'android.permission.health.READ_STEPS',
+  'android.permission.health.READ_DISTANCE',
+  'android.permission.health.READ_EXERCISE',
   'android.permission.health.READ_HEALTH_DATA_HISTORY',
   'android.permission.health.READ_WEIGHT',
   'android.permission.health.WRITE_ACTIVE_CALORIES_BURNED',

@@ -337,8 +337,6 @@ export function validateWorkoutState(value: unknown): value is WorkoutState {
         isOptionalFiniteNumber(value.profile.dailyStepGoal) &&
         isOptionalFiniteNumber(value.profile.dailyActiveCalorieGoal) &&
         isOptionalString(value.profile.healthConnectWorkoutSyncEnabledAt))) &&
-    (value.earnedAchievementIds === undefined ||
-      isStringArray(value.earnedAchievementIds)) &&
     isOptionalFiniteNumber(value.exerciseCatalogReviewVersion) &&
     isOptionalFiniteNumber(value.quickWorkoutNamingVersion) &&
     isOptionalFiniteNumber(value.exerciseBestSetCalculationVersion) &&

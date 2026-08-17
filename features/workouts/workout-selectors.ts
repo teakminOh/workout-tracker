@@ -28,14 +28,12 @@ import {
   STRENGTH_BAND_ORDER,
   type StrengthBand,
 } from '@/features/workouts/strength-standards';
-import { ACHIEVEMENTS, type AchievementStats } from '@/features/workouts/achievements';
 import { EXERCISE_CATALOG_VERSION } from '@/features/workouts/exercise-catalog';
 import { buildExerciseProgress } from '@/features/workouts/exercise-progress';
 import {
   getExerciseMergeSuggestions,
   type ExerciseMergeSuggestion,
 } from '@/features/workouts/exercise-merge';
-import type { IconName } from '@/components/ui/icon';
 import type { RootState } from '@/store';
 import type {
   ExerciseTrackingMode,
@@ -207,7 +205,6 @@ const emptyWorkoutSets: WorkoutSet[] = [];
 const emptyPlannedExercises: PlannedExercise[] = [];
 const emptyProgramEditorDays: ProgramEditorDay[] = [];
 const emptyCompletedSessions: WorkoutSession[] = [];
-const emptyEarnedAchievementIds: string[] = [];
 const emptyCompletedWorkouts: CompletedWorkoutSummary[] = [];
 const emptyProgressionSuggestions: ProgressionSuggestionSummary[] = [];
 const emptyLastExerciseReferences: LastExerciseReference[] = [];
@@ -2442,81 +2439,5 @@ export const selectStrengthProfile = createSelector(
       topBand,
       title: topBand ? `${STRENGTH_BAND_LABELS[topBand]} Lifter` : null,
     };
-  }
-);
-
-// --- Gamification: achievements ---------------------------------------------
-
-export type AchievementView = {
-  id: string;
-  title: string;
-  description: string;
-  icon: IconName;
-  isEarned: boolean;
-  progress: number;
-};
-
-const selectEarnedAchievementIds = (state: RootState) =>
-  state.workout.earnedAchievementIds ?? emptyEarnedAchievementIds;
-
-export const selectAchievements = createSelector(
-  [
-    selectWorkoutActivity,
-    selectPersonalRecords,
-    selectAllCompletedSessions,
-    selectAnalyticsWorkoutSetsById,
-    selectExercises,
-    selectStrengthProfile,
-    selectEarnedAchievementIds,
-  ],
-  (activity, records, sessions, workoutSets, exercises, strength, earnedIds): AchievementView[] => {
-    const earnedSet = new Set(earnedIds);
-    const muscleGroups = new Set<MuscleGroup>();
-    let bestSessionVolume = 0;
-    let hasFreestyleWorkout = false;
-
-    sessions.forEach((session) => {
-      if (!session.workoutDayTemplateId) {
-        hasFreestyleWorkout = true;
-      }
-
-      const sessionSets = getSessionSets(session, workoutSets);
-      const volume = sessionSets.reduce((total, set) => total + getSetVolume(set), 0);
-
-      bestSessionVolume = Math.max(bestSessionVolume, volume);
-      sessionSets.forEach((set) => {
-        exercises[set.exerciseId]?.muscleGroups?.forEach((muscleGroup) => {
-          muscleGroups.add(muscleGroup);
-        });
-      });
-    });
-
-    const topBandIndex = strength.topBand ? STRENGTH_BAND_ORDER.indexOf(strength.topBand) : -1;
-
-    const stats: AchievementStats = {
-      totalWorkouts: activity.totalWorkouts,
-      longestStreak: activity.longestStreak,
-      personalRecordCount: records.reduce((total, record) => total + record.records.length, 0),
-      bestSessionVolume,
-      distinctMuscleGroups: muscleGroups.size,
-      reachedAdvanced: topBandIndex >= STRENGTH_BAND_ORDER.indexOf('advanced'),
-      reachedElite: topBandIndex >= STRENGTH_BAND_ORDER.indexOf('elite'),
-      hasFreestyleWorkout,
-    };
-
-    return ACHIEVEMENTS.map((achievement) => {
-      // Sticky: a badge stays earned once unlocked, even if the data behind it
-      // is later deleted.
-      const isEarned = earnedSet.has(achievement.id) || achievement.isEarned(stats);
-
-      return {
-        id: achievement.id,
-        title: achievement.title,
-        description: achievement.description,
-        icon: achievement.icon,
-        isEarned,
-        progress: isEarned ? 1 : achievement.progress?.(stats) ?? 0,
-      };
-    });
   }
 );

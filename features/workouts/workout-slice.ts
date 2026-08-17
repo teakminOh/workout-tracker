@@ -1221,8 +1221,7 @@ export const workoutSlice = createSlice({
     },
     clearWorkoutHistory(state) {
       // Wipe all logged workouts; every analytic is derived from these, so this
-      // resets stats too. Programs, exercises, profile, and earned (sticky)
-      // achievements are intentionally preserved.
+      // resets stats too. Programs, exercises, and profile are preserved.
       state.workoutSets = {};
       state.workoutSessions = {};
       state.activeWorkoutSessionId = null;
@@ -1416,20 +1415,12 @@ export const workoutSlice = createSlice({
       }
     },
     resetAnalytics(state) {
-      // The only destructive action: wipe all logged workouts, derived stats, and
-      // earned badges. Programs, day templates, exercises, progression rules, and
-      // profile (sex/weight) are kept.
+      // The only destructive action: wipe all logged workouts and derived stats.
+      // Programs, day templates, exercises, progression rules, and profile are kept.
       state.workoutSets = {};
       state.workoutSessions = {};
-      state.earnedAchievementIds = [];
       state.activeWorkoutSessionId = null;
       clearExerciseBestSets(state);
-    },
-    markAchievementsEarned(state, action: PayloadAction<string[]>) {
-      const earned = new Set(state.earnedAchievementIds ?? []);
-
-      action.payload.forEach((id) => earned.add(id));
-      state.earnedAchievementIds = [...earned];
     },
     markWorkoutHealthConnectSynced(
       state,
@@ -1493,7 +1484,6 @@ export const {
   hideAllWorkoutsFromHistory,
   hideWorkoutFromHistory,
   hydrateWorkoutState,
-  markAchievementsEarned,
   markCurrentRestTimerHandled,
   markHealthConnectDeletionComplete,
   markWorkoutHealthConnectSynced,

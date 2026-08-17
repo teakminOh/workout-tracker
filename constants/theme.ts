@@ -1,39 +1,41 @@
 /**
- * Near-black performance theme with semantic metric colors.
- * Keep these values in sync with tailwind.config.js.
+ * Minimal monochrome theme. Hierarchy comes from contrast and weight rather
+ * than decorative color. Keep these values in sync with tailwind.config.js.
  */
 
 import { Platform } from 'react-native';
 
 export const Palette = {
-  bg: '#050607',
+  bg: '#000000',
   /** Cards and grouped content */
-  surface: '#101215',
+  surface: '#0A0A0A',
   /** Inputs, secondary buttons, elements nested inside cards */
-  raised: '#191C20',
+  raised: '#171717',
   /** Rare hairlines */
-  line: '#292E34',
-  /** Primary text — off-white cream, softer than pure white */
-  cream: '#F5F7F8',
+  line: '#2A2A2A',
+  /** Primary text — slightly softened white */
+  cream: '#F5F5F5',
   /** Secondary text and idle icons */
-  muted: '#8E969F',
+  muted: '#A3A3A3',
   /** Placeholders and disabled text */
-  faint: '#5D646D',
-  /** The one vibrant orange — primary actions, active states, progress */
-  accent: '#FF6B35',
-  accentPressed: '#E8511D',
-  /** Translucent orange tint for selected surfaces */
-  accentSoft: 'rgba(255, 107, 53, 0.15)',
+  faint: '#666666',
+  /** White is the sole decorative accent. */
+  accent: '#FFFFFF',
+  accentPressed: '#D4D4D4',
+  /** Subtle selection surface without introducing another hue. */
+  accentSoft: 'rgba(255, 255, 255, 0.10)',
   /** Text/icons placed on solid accent backgrounds */
-  onAccent: '#050607',
-  steps: '#22D3EE',
-  stepsSoft: 'rgba(34, 211, 238, 0.14)',
-  calories: '#F7C948',
-  caloriesSoft: 'rgba(247, 201, 72, 0.14)',
-  training: '#B7FF3C',
-  trainingSoft: 'rgba(183, 255, 60, 0.14)',
-  strength: '#A78BFA',
-  strengthSoft: 'rgba(167, 139, 250, 0.14)',
+  onAccent: '#000000',
+  /** Metric tones remain distinct through luminance only. */
+  steps: '#B8B8B8',
+  stepsSoft: 'rgba(184, 184, 184, 0.14)',
+  calories: '#F5F5F5',
+  caloriesSoft: 'rgba(245, 245, 245, 0.14)',
+  training: '#D4D4D4',
+  trainingSoft: 'rgba(212, 212, 212, 0.14)',
+  strength: '#A3A3A3',
+  strengthSoft: 'rgba(163, 163, 163, 0.14)',
+  /** Safety feedback remains red so destructive states are unmistakable. */
   danger: '#FF5D68',
 } as const;
 
@@ -56,7 +58,7 @@ const themeColors = {
   tabIconSelected: Palette.accent,
 };
 
-// The app is dark-only by design: both schemes resolve to the same dark palette.
+// MinimalFit is dark-only: both system schemes resolve to the monochrome palette.
 export const Colors = {
   light: themeColors,
   dark: themeColors,

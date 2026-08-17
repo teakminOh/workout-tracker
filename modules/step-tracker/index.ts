@@ -10,6 +10,12 @@ export type DailyStepTotal = {
   steps: number;
 };
 
+export type DailyHealthActivity = {
+  date: string;
+  distanceMeters: number | null;
+  externalExerciseMinutes: number | null;
+};
+
 export type SensorStepHistory = Record<string, number>;
 
 export type StepTrackerStatus = {
@@ -24,6 +30,8 @@ export type HealthConnectAvailability = 'available' | 'updateRequired' | 'unavai
 export type HealthConnectStatus = {
   availability: HealthConnectAvailability;
   canReadHistory: boolean;
+  canReadDistance: boolean;
+  canReadExercise: boolean;
   canReadSteps: boolean;
   canReadWeight: boolean;
   canWriteActiveCalories: boolean;
@@ -64,6 +72,10 @@ declare class StepTrackerNativeModule extends NativeModule<StepTrackerEvents> {
     startDate: string,
     endDate: string
   ): Promise<DailyStepTotal[]>;
+  getHealthConnectDailyActivityAsync(
+    startDate: string,
+    endDate: string
+  ): Promise<DailyHealthActivity[]>;
   getLatestHealthConnectWeightAsync(): Promise<HealthConnectWeight | null>;
   writeHealthConnectWorkoutAsync(
     sessionId: string,
@@ -124,6 +136,8 @@ export async function getHealthConnectStatus(): Promise<HealthConnectStatus> {
     (await nativeModule?.getHealthConnectStatusAsync()) ?? {
       availability: 'unavailable',
       canReadHistory: false,
+      canReadDistance: false,
+      canReadExercise: false,
       canReadSteps: false,
       canReadWeight: false,
       canWriteActiveCalories: false,
@@ -139,6 +153,8 @@ export async function requestHealthConnectPermission() {
     (await nativeModule?.requestHealthConnectPermissionAsync()) ?? {
       availability: 'unavailable' as const,
       canReadHistory: false,
+      canReadDistance: false,
+      canReadExercise: false,
       canReadSteps: false,
       canReadWeight: false,
       canWriteActiveCalories: false,
@@ -151,6 +167,10 @@ export async function requestHealthConnectPermission() {
 
 export async function getHealthConnectDailySteps(startDate: string, endDate: string) {
   return nativeModule?.getHealthConnectDailyStepsAsync(startDate, endDate) ?? [];
+}
+
+export async function getHealthConnectDailyActivity(startDate: string, endDate: string) {
+  return nativeModule?.getHealthConnectDailyActivityAsync(startDate, endDate) ?? [];
 }
 
 export async function getLatestHealthConnectWeight() {

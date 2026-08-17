@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { initialWorkoutState } from '@/features/workouts/seed-data';
+import { removeRetiredWorkoutStateFields } from '@/features/workouts/workout-storage-migrations';
 import {
   hasStoredRecoveryData,
   validateWorkoutState,
@@ -9,6 +10,17 @@ import {
 
 test('accepts the current workout state structure', () => {
   assert.equal(validateWorkoutState(initialWorkoutState), true);
+});
+
+test('accepts legacy achievement data and removes it during migration', () => {
+  const state = structuredClone(initialWorkoutState) as typeof initialWorkoutState & {
+    earnedAchievementIds?: string[];
+  };
+  state.earnedAchievementIds = ['first-workout', 'streak-7'];
+
+  assert.equal(validateWorkoutState(state), true);
+  const migrated = removeRetiredWorkoutStateFields(state);
+  assert.equal('earnedAchievementIds' in migrated, false);
 });
 
 test('validates optional daily activity goals', () => {

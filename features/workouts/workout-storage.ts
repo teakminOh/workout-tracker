@@ -10,6 +10,7 @@ import {
   needsExerciseBestSetRebuild,
 } from '@/features/workouts/workout-best-set';
 import { backfillRecentQuickWorkoutNames } from '@/features/workouts/workout-name';
+import { removeRetiredWorkoutStateFields } from '@/features/workouts/workout-storage-migrations';
 import {
   hasStoredRecoveryData,
   isRecord,
@@ -100,6 +101,8 @@ const normalizeMuscleGroups = (groups: string[] = []): MuscleGroup[] =>
   [...new Set(groups.flatMap((group) => legacyMuscleGroups[group] ?? [group as MuscleGroup]))];
 
 export function migrateWorkoutState(state: WorkoutState): WorkoutState {
+  removeRetiredWorkoutStateFields(state);
+
   const exercises = state.exercises ?? {};
   const referencedExerciseIds = new Set<string>();
 

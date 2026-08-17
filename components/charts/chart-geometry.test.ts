@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import {
   getNearestChartIndex,
-  getActivityBarCenter,
   getActivityBarGeometry,
   getActivityChartDomain,
   getActivityReferenceY,
@@ -22,7 +21,6 @@ test('activity bars remain visible and include reference values in the domain', 
   const geometry = getActivityBarGeometry({ count: 7, height: 100, maxValue: 1000, minimumHeight: 3, value: 0, width: 280 });
   assert.equal(geometry.barHeight, 3);
   assert.ok(geometry.barWidth >= 4 && geometry.barWidth <= 28);
-  assert.ok(getActivityBarCenter({ count: 7, index: 6, width: 280 }) <= 280);
   assert.equal(getActivityReferenceY({ height: 100, maxValue: 200, value: 100 }), 50);
 });
 

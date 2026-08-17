@@ -100,27 +100,7 @@ export function ActivityStatsSection({
   });
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const historyRequestAttempted = useRef(false);
   const requestId = useRef(0);
-
-  useEffect(() => {
-    if (
-      range !== '7d' &&
-      source === 'healthConnect' &&
-      healthConnectStatus.canReadSteps &&
-      !healthConnectStatus.canReadHistory &&
-      !historyRequestAttempted.current
-    ) {
-      historyRequestAttempted.current = true;
-      void requestHealthHistoryAccess();
-    }
-  }, [
-    healthConnectStatus.canReadHistory,
-    healthConnectStatus.canReadSteps,
-    range,
-    requestHealthHistoryAccess,
-    source,
-  ]);
 
   const loadHistory = useCallback(async () => {
     if (range === '7d') return;

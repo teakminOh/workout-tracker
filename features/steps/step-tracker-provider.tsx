@@ -18,6 +18,7 @@ import {
   exportSensorHistory,
   getDailySteps,
   getHealthConnectDailySteps,
+  getHealthConnectDailyActivity,
   getHealthConnectStatus,
   getLatestHealthConnectWeight,
   getStepTrackerStatus,
@@ -28,6 +29,7 @@ import {
   stopStepTracking,
   writeHealthConnectWorkout,
   type DailyStepTotal,
+  type DailyHealthActivity,
   type HealthConnectStatus,
   type StepTrackerStatus,
 } from '@/modules/step-tracker';
@@ -63,6 +65,7 @@ export type StepHistoryResult = {
 
 type StepTrackerContextValue = {
   days: DailyStepTotal[];
+  healthActivityDays: DailyHealthActivity[];
   sensorDays: DailyStepTotal[];
   todaySteps: number;
   source: StepDataSource;
@@ -93,6 +96,8 @@ const initialSensorStatus: StepTrackerStatus = {
 const initialHealthConnectStatus: HealthConnectStatus = {
   availability: 'unavailable',
   canReadHistory: false,
+  canReadDistance: false,
+  canReadExercise: false,
   canReadSteps: false,
   canReadWeight: false,
   canWriteActiveCalories: false,
@@ -142,6 +147,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
       state.workout.pendingHealthConnectWorkoutDeletions ?? emptyPendingWorkoutDeletions
   );
   const [days, setDays] = useState<DailyStepTotal[]>([]);
+  const [healthActivityDays, setHealthActivityDays] = useState<DailyHealthActivity[]>([]);
   const [sensorDays, setSensorDays] = useState<DailyStepTotal[]>([]);
   const [source, setSource] = useState<StepDataSource>('none');
   const [sensorStatus, setSensorStatus] = useState<StepTrackerStatus>(initialSensorStatus);
@@ -169,6 +175,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
         setHealthConnectHasStepData(false);
         setHealthConnectSyncError(null);
         setDays(getExpoGoPreviewStepHistory(range.start, range.end));
+        setHealthActivityDays([]);
         setSensorDays([]);
         setSource('preview');
         setNotificationPermissionGranted(null);
@@ -183,6 +190,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
         setHealthConnectHasStepData(false);
         setHealthConnectSyncError(null);
         setDays([]);
+        setHealthActivityDays([]);
         setSensorDays([]);
         setSource('none');
         setNotificationPermissionGranted(null);
@@ -206,6 +214,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
         setNotificationPermissionGranted(hasNotifications);
 
         let nextHealthConnectDays: DailyStepTotal[] = [];
+        let nextHealthActivityDays: DailyHealthActivity[] = [];
         if (
           nextHealthConnectStatus.availability === 'available' &&
           nextHealthConnectStatus.canReadSteps
@@ -213,6 +222,13 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
           const records = await getHealthConnectDailySteps(range.start, range.end);
           nextHealthConnectDays = fillDailyStepRange(range.start, range.end, records);
         }
+        if (
+          nextHealthConnectStatus.availability === 'available' &&
+          (nextHealthConnectStatus.canReadDistance || nextHealthConnectStatus.canReadExercise)
+        ) {
+          nextHealthActivityDays = await getHealthConnectDailyActivity(range.start, range.end);
+        }
+        setHealthActivityDays(nextHealthActivityDays);
         const hasRecentHealthConnectSteps = nextHealthConnectDays.some((day) => day.steps > 0);
         const useHealthConnectSteps = canUseHealthConnectSteps(
           nextHealthConnectStatus,
@@ -574,6 +590,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
   const value = useMemo(
     () => ({
       days,
+      healthActivityDays,
       sensorDays,
       todaySteps,
       source,
@@ -595,6 +612,7 @@ export function StepTrackerProvider({ children }: PropsWithChildren) {
     }),
     [
       days,
+      healthActivityDays,
       sensorDays,
       todaySteps,
       source,

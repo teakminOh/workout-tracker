@@ -14,6 +14,11 @@ import { ThemedText } from '@/components/themed-text';
 import { getMetricRingProgress } from '@/components/ui/metric-ring-progress';
 import { Motion } from '@/constants/motion';
 import { Palette } from '@/constants/theme';
+import {
+  formatDistanceKilometers,
+  type DailyActivityDisplayMetrics,
+} from '@/features/activity/daily-activity-display';
+import { formatActivityStreakValue } from '@/features/activity/activity-streak';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -69,14 +74,20 @@ export function NestedActivityRing({
   calories,
   calorieGoal,
   isPreview,
+  metrics,
   size = 224,
+  streak,
+  streakIsComplete,
   steps,
   stepGoal,
 }: {
   calories: number;
   calorieGoal: number;
   isPreview?: boolean;
+  metrics: DailyActivityDisplayMetrics;
   size?: number;
+  streak: number;
+  streakIsComplete: boolean;
   steps: number;
   stepGoal: number;
 }) {
@@ -113,11 +124,11 @@ export function NestedActivityRing({
         </ThemedText>
       </View>
 
-      <View className="w-full flex-row">
+      <View className="w-full flex-row items-center">
         <View className="flex-1 items-center">
           <View className="flex-row items-center justify-center gap-2">
             <View className="h-2.5 w-2.5 rounded-full bg-calories" />
-            <ThemedText type="label" className="text-center">Active kcal</ThemedText>
+            <ThemedText type="label" className="text-center">Kcal</ThemedText>
           </View>
         </View>
         <View className="flex-1 items-center">
@@ -126,6 +137,20 @@ export function NestedActivityRing({
             <ThemedText type="label" className="text-center">Steps</ThemedText>
           </View>
         </View>
+      </View>
+      <View className="w-full flex-row pt-2">
+        {[
+          { color: Palette.training, label: 'day streak', value: formatActivityStreakValue(streak, streakIsComplete) },
+          { color: Palette.steps, label: 'km', value: formatDistanceKilometers(metrics.distanceKilometers) },
+          { color: Palette.calories, label: 'Move min', value: metrics.moveMinutes.toLocaleString() },
+        ].map((metric) => (
+          <View key={metric.label} className="flex-1 items-center gap-0.5">
+            <ThemedText type="subtitle" style={{ color: metric.color, fontVariant: ['tabular-nums'] }}>
+              {metric.value}
+            </ThemedText>
+            <ThemedText className="text-center text-[11px] opacity-60">{metric.label}</ThemedText>
+          </View>
+        ))}
       </View>
       {isPreview ? (
         <ThemedText className="text-[11px] opacity-50">Expo Go preview</ThemedText>

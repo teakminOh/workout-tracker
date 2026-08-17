@@ -13,6 +13,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.StepsRecord
@@ -210,6 +211,79 @@ class StepTrackerModule : Module() {
       }
     }
 
+    AsyncFunction("getHealthConnectDailyActivityAsync")
+      .SuspendBody<List<Map<String, Any?>>, String, String> {
+        startDate: String,
+        endDate: String ->
+      val context = requireContext()
+      require(getHealthConnectAvailability(context) == HEALTH_CONNECT_AVAILABLE) {
+        "Health Connect is unavailable."
+      }
+
+      val start = LocalDate.parse(startDate)
+      val end = LocalDate.parse(endDate)
+      validateDateRange(start, end)
+      val client = HealthConnectClient.getOrCreate(context)
+      val grantedPermissions = client.permissionController.getGrantedPermissions()
+      val distancesByDate = mutableMapOf<LocalDate, Double>()
+      val exerciseSecondsByDate = mutableMapOf<LocalDate, Double>()
+
+      if (grantedPermissions.contains(READ_DISTANCE_PERMISSION)) {
+        client.aggregateGroupByPeriod(
+          AggregateGroupByPeriodRequest(
+            metrics = setOf(DistanceRecord.DISTANCE_TOTAL),
+            timeRangeFilter = TimeRangeFilter.between(
+              start.atStartOfDay(),
+              end.plusDays(1).atStartOfDay()
+            ),
+            timeRangeSlicer = Period.ofDays(1)
+          )
+        ).forEach { result ->
+          result.result[DistanceRecord.DISTANCE_TOTAL]?.let { distance ->
+            distancesByDate[result.startTime.toLocalDate()] = distance.inMeters.coerceAtLeast(0.0)
+          }
+        }
+      }
+
+      if (grantedPermissions.contains(READ_EXERCISE_PERMISSION)) {
+        var pageToken: String? = null
+        do {
+          val response = client.readRecords(
+            ReadRecordsRequest(
+              recordType = ExerciseSessionRecord::class,
+              timeRangeFilter = TimeRangeFilter.between(
+                start.atStartOfDay(ZoneId.systemDefault()).toInstant(),
+                end.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()
+              ),
+              pageToken = pageToken
+            )
+          )
+          response.records
+            .filterNot { it.metadata.clientRecordId?.startsWith(APP_CLIENT_RECORD_PREFIX) == true }
+            .forEach { session ->
+              addIntervalSecondsByLocalDay(
+                exerciseSecondsByDate,
+                session.startTime,
+                session.endTime,
+                start,
+                end
+              )
+            }
+          pageToken = response.pageToken
+        } while (pageToken != null)
+      }
+
+      generateSequence(start) { current ->
+        current.plusDays(1).takeUnless { it.isAfter(end) }
+      }.map { date ->
+        mapOf(
+          "date" to date.toString(),
+          "distanceMeters" to distancesByDate[date],
+          "externalExerciseMinutes" to exerciseSecondsByDate[date]?.div(60.0)
+        )
+      }.toList()
+    }
+
     AsyncFunction("getLatestHealthConnectWeightAsync")
       .SuspendBody<Map<String, Any>?> {
         val context = requireContext()
@@ -396,6 +470,8 @@ class StepTrackerModule : Module() {
     return mapOf(
       "availability" to availability,
       "canReadHistory" to grantedPermissions.contains(READ_HISTORY_PERMISSION),
+      "canReadDistance" to grantedPermissions.contains(READ_DISTANCE_PERMISSION),
+      "canReadExercise" to grantedPermissions.contains(READ_EXERCISE_PERMISSION),
       "canReadSteps" to canReadSteps,
       "canReadWeight" to grantedPermissions.contains(READ_WEIGHT_PERMISSION),
       "canWriteActiveCalories" to
@@ -425,6 +501,29 @@ class StepTrackerModule : Module() {
     }
   }
 
+  private fun addIntervalSecondsByLocalDay(
+    totals: MutableMap<LocalDate, Double>,
+    startTime: Instant,
+    endTime: Instant,
+    rangeStart: LocalDate,
+    rangeEnd: LocalDate
+  ) {
+    if (!endTime.isAfter(startTime)) return
+    val zone = ZoneId.systemDefault()
+    var cursor = startTime.atZone(zone)
+    val end = endTime.atZone(zone)
+    while (cursor.isBefore(end)) {
+      val date = cursor.toLocalDate()
+      val boundary = date.plusDays(1).atStartOfDay(zone)
+      val segmentEnd = if (boundary.isBefore(end)) boundary else end
+      if (!date.isBefore(rangeStart) && !date.isAfter(rangeEnd)) {
+        totals[date] = (totals[date] ?: 0.0) +
+          Duration.between(cursor.toInstant(), segmentEnd.toInstant()).toMillis() / 1000.0
+      }
+      cursor = segmentEnd
+    }
+  }
+
   companion object {
     private const val MAX_DATE_RANGE_DAYS = 366L
     private const val HEALTH_CONNECT_WEIGHT_LOOKBACK_DAYS = 30L
@@ -434,6 +533,8 @@ class StepTrackerModule : Module() {
     private const val HEALTH_CONNECT_UPDATE_REQUIRED = "updateRequired"
     private const val HEALTH_CONNECT_UNAVAILABLE = "unavailable"
     private val READ_STEPS_PERMISSION = HealthPermission.getReadPermission(StepsRecord::class)
+    private val READ_DISTANCE_PERMISSION = HealthPermission.getReadPermission(DistanceRecord::class)
+    private val READ_EXERCISE_PERMISSION = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val READ_HISTORY_PERMISSION = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
     private val READ_WEIGHT_PERMISSION = HealthPermission.getReadPermission(WeightRecord::class)
     private val WRITE_ACTIVE_CALORIES_PERMISSION =
@@ -442,10 +543,13 @@ class StepTrackerModule : Module() {
       HealthPermission.getWritePermission(ExerciseSessionRecord::class)
     private val HEALTH_PERMISSIONS = setOf(
       READ_STEPS_PERMISSION,
+      READ_DISTANCE_PERMISSION,
+      READ_EXERCISE_PERMISSION,
       READ_HISTORY_PERMISSION,
       READ_WEIGHT_PERMISSION,
       WRITE_ACTIVE_CALORIES_PERMISSION,
       WRITE_EXERCISE_PERMISSION
     )
+    private const val APP_CLIENT_RECORD_PREFIX = "workout-tracker:"
   }
 }

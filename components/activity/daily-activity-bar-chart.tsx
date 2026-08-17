@@ -13,7 +13,6 @@ import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import {
-  getActivityBarCenter,
   getActivityBarGeometry,
   getActivityChartDomain,
   getActivityReferenceY,
@@ -71,17 +70,6 @@ function ActivityBar({
   );
 }
 
-function SelectionMarker({ x, height, reduceMotion }: { x: number; height: number; reduceMotion: boolean }) {
-  const animatedX = useSharedValue(x);
-  useEffect(() => {
-    animatedX.value = reduceMotion
-      ? x
-      : withTiming(x, { duration: Motion.quick, easing: Easing.out(Easing.cubic) });
-  }, [animatedX, reduceMotion, x]);
-  const animatedProps = useAnimatedProps(() => ({ x: Math.max(0, animatedX.value - 18) }));
-  return <AnimatedRect width={36} height={height} y={0} rx={18} fill={Palette.raised} opacity={0.9} animatedProps={animatedProps} />;
-}
-
 export function DailyActivityBarChart({
   days,
   reference,
@@ -127,8 +115,6 @@ export function DailyActivityBarChart({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [chartWidth, days.length, reduceMotion]);
   const referenceY = getActivityReferenceY({ height: plotHeight, maxValue: domain, value: reference.value });
-  const markerX = days.length ? getActivityBarCenter({ count: days.length, index: selectedIndex, width: chartWidth }) : 0;
-
   if (days.length === 0) return <ThemedText className="opacity-60">No activity data yet.</ThemedText>;
 
   return (
@@ -166,7 +152,6 @@ export function DailyActivityBarChart({
           ))}
           <Line x1={0} x2={chartWidth} y1={plotHeight - 1} y2={plotHeight - 1} stroke={Palette.muted} strokeOpacity={0.45} />
           <Line x1={0} x2={chartWidth} y1={referenceY} y2={referenceY} stroke={color} strokeOpacity={0.7} strokeDasharray="5 5" />
-          <SelectionMarker x={markerX} height={plotHeight} reduceMotion={reduceMotion} />
           {days.map((day, index) => {
             const geometry = getActivityBarGeometry({ count: days.length, height: plotHeight - 4, maxValue: domain, minimumHeight: 4, value: day.value, width: chartWidth });
             return (

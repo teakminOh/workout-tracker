@@ -72,7 +72,7 @@ export default function SessionDetailScreen() {
   const handleExcludeExercise = (exerciseId: string, exerciseName: string) => {
     showDialog({
       title: 'Remove from analytics?',
-      message: `"${exerciseName}" in this workout will stop counting toward your stats, PRs, and badges. You can restore it anytime.`,
+      message: `"${exerciseName}" in this workout will stop counting toward your stats and PRs. You can restore it anytime.`,
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -92,7 +92,7 @@ export default function SessionDetailScreen() {
   const handleDelete = () => {
     showDialog({
       title: 'Delete workout permanently?',
-      message: `“${session.name}” and all of its sets will be removed from history, analytics, PRs, and Health Connect. Earned badges remain.`,
+      message: `“${session.name}” and all of its sets will be removed from history, analytics, PRs, and Health Connect.`,
       buttons: [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => {

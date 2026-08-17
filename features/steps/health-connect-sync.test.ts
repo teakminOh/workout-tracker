@@ -14,6 +14,8 @@ const healthStatus = (
 ): HealthConnectStatus => ({
   availability: 'available',
   canReadHistory: false,
+  canReadDistance: false,
+  canReadExercise: false,
   canReadSteps: true,
   canReadWeight: false,
   canWriteActiveCalories: false,
