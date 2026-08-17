@@ -342,6 +342,8 @@ export type RepeatWorkoutSessionInput = {
 export type FinishWorkoutSessionInput = {
   activeCalories?: number;
   endedAt: string;
+  /** Finish an auto-paused workout exactly at its latest pause timestamp. */
+  finishAtPause?: boolean;
   inferredName?: string;
 };
 

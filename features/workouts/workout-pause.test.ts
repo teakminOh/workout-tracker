@@ -89,6 +89,35 @@ test('blocks set logging and finishing while paused', () => {
   assert.equal(state.workoutSessions.session.status, 'active');
 });
 
+test('finishes an auto-paused workout exactly at its pause timestamp', () => {
+  const state = workoutReducer(
+    createPausedState(),
+    finishCurrentWorkout({
+      endedAt: pausedAt,
+      finishAtPause: true,
+    })
+  );
+
+  assert.equal(state.activeWorkoutSessionId, null);
+  assert.equal(state.workoutSessions.session.status, 'completed');
+  assert.equal(state.workoutSessions.session.endedAt, pausedAt);
+  assert.deepEqual(state.workoutSessions.session.pausePeriods, []);
+});
+
+test('rejects paused completion when the timestamp does not match the open pause', () => {
+  const state = workoutReducer(
+    createPausedState(),
+    finishCurrentWorkout({
+      endedAt: '2026-07-27T10:20:00.000Z',
+      finishAtPause: true,
+    })
+  );
+
+  assert.equal(state.activeWorkoutSessionId, 'session');
+  assert.equal(state.workoutSessions.session.status, 'active');
+  assert.equal(state.workoutSessions.session.endedAt, undefined);
+});
+
 test('allows logging again only after an explicit resume', () => {
   let state = createPausedState();
   const resumedAt = new Date().toISOString();

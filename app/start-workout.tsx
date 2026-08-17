@@ -1027,14 +1027,16 @@ export default function StartWorkoutScreen() {
     setPowerQuality(null);
   };
 
-  const completeWorkout = () => {
+  const completeWorkoutAt = (endedAt: string, finishAtPause = false) => {
     const currentActiveSession = activeSessionRef.current;
 
-    if (!currentActiveSession || isWorkoutPaused(currentActiveSession)) {
+    if (
+      !currentActiveSession ||
+      (isWorkoutPaused(currentActiveSession) && !finishAtPause)
+    ) {
       return;
     }
 
-    const endedAt = new Date().toISOString();
     const activeCalories = calculateWorkoutActiveCalories({
       bodyweightKg: profileBodyweightKg,
       endedAt,
@@ -1070,10 +1072,13 @@ export default function StartWorkoutScreen() {
       finishCurrentWorkout({
         activeCalories: activeCalories ?? undefined,
         endedAt,
+        finishAtPause,
         inferredName,
       })
     );
   };
+
+  const completeWorkout = () => completeWorkoutAt(new Date().toISOString());
 
   const exitWorkout = () => {
     if (activeSessionRef.current && isWorkoutPaused(activeSessionRef.current)) {
@@ -1271,6 +1276,10 @@ export default function StartWorkoutScreen() {
 
   if (isWorkoutPaused(activeSession)) {
     const pausedAt = activeSession.pausePeriods?.at(-1)?.pausedAt ?? new Date().toISOString();
+    const pausedAtLabel = new Date(pausedAt).toLocaleTimeString(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
     const pausedCalories = calculateWorkoutActiveCalories({
       bodyweightKg: profileBodyweightKg,
       endedAt: pausedAt,
@@ -1315,13 +1324,35 @@ export default function StartWorkoutScreen() {
               ]}
             />
 
-            <AppButton
-              title="Resume Workout"
-              icon="play"
-              onPress={() =>
-                dispatch(resumeCurrentWorkout({ resumedAt: new Date().toISOString() }))
-              }
-            />
+            <View className="gap-3">
+              <AppButton
+                title="Resume Workout"
+                icon="play"
+                onPress={() =>
+                  dispatch(resumeCurrentWorkout({ resumedAt: new Date().toISOString() }))
+                }
+              />
+              {totalSets > 0 ? (
+                <AppButton
+                  title={`Finish at ${pausedAtLabel}`}
+                  variant="secondary"
+                  onPress={() =>
+                    showDialog({
+                      title: `Finish at ${pausedAtLabel}?`,
+                      message:
+                        'MinimalFit will save the workout as ending when it was automatically paused. Time after that point will not be included.',
+                      buttons: [
+                        { text: 'Keep Paused', style: 'cancel' },
+                        {
+                          text: 'Finish Workout',
+                          onPress: () => completeWorkoutAt(pausedAt, true),
+                        },
+                      ],
+                    })
+                  }
+                />
+              ) : null}
+            </View>
           </View>
         </BottomSafeAreaView>
       </ThemedView>

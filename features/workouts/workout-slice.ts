@@ -911,7 +911,19 @@ export const workoutSlice = createSlice({
         return;
       }
 
-      if (
+      if (action.payload.finishAtPause) {
+        const latestPause = activeSession.pausePeriods?.at(-1);
+        if (
+          !latestPause ||
+          latestPause.resumedAt ||
+          latestPause.pausedAt !== action.payload.endedAt
+        ) {
+          return;
+        }
+        // The final open pause begins at the workout's new end, so it has no
+        // duration and should not remain on the completed session.
+        activeSession.pausePeriods = activeSession.pausePeriods?.slice(0, -1);
+      } else if (
         pauseIfWorkoutInactivityExpired(state, activeSession, action.payload.endedAt)
       ) {
         return;
